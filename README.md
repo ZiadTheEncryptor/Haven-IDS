@@ -2,7 +2,7 @@
 
 **A local security lab for exploring how smart devices behave, why an alert fires and what happens after a response.**
 
-[Watch the walkthrough · Arabic captions](showcase/walkthrough.webm) · [Install Haven](#install-on-another-computer) · [Evaluation](TESTING.md) · [Engineering notes](DEVELOPMENT_STATE.md)
+[Watch the walkthrough · English captions](showcase/walkthrough.webm) · [Install Haven](#install-on-another-computer) · [Evaluation](TESTING.md) · [Engineering notes](DEVELOPMENT_STATE.md)
 
 ![Haven traffic view showing a simulated camera rate spike and its alert](showcase/traffic.png)
 
