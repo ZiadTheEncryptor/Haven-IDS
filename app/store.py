@@ -1,0 +1,161 @@
+import json
+import sqlite3
+import time
+from contextlib import contextmanager
+from .lab import DEVICES, CASES, PERSONAL_CASES, Flow
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS sensors(id TEXT PRIMARY KEY,name TEXT,transport TEXT);
+CREATE TABLE IF NOT EXISTS wifi(id TEXT PRIMARY KEY REFERENCES sensors(id) ON DELETE CASCADE,config BLOB,enabled INTEGER);
+CREATE TABLE IF NOT EXISTS readings(sensor TEXT REFERENCES sensors(id) ON DELETE CASCADE,ts REAL,payload TEXT);
+CREATE INDEX IF NOT EXISTS sensor_time ON readings(sensor,ts);
+CREATE TABLE IF NOT EXISTS docker_identity(id INTEGER PRIMARY KEY CHECK(id=1), username TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS virtual(device TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS paused(device TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS accounts(name TEXT PRIMARY KEY COLLATE NOCASE, salt BLOB NOT NULL, password_hash BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS devices(device TEXT PRIMARY KEY, seen REAL, state TEXT, baseline TEXT);
+CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, uid TEXT UNIQUE, ts REAL, device TEXT,
+ label TEXT, flow TEXT, result TEXT);
+CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY REFERENCES events, device TEXT,
+ ts REAL, title TEXT, severity TEXT, technique TEXT, notification TEXT);
+CREATE TABLE IF NOT EXISTS actions(id INTEGER PRIMARY KEY, alert INTEGER REFERENCES alerts,
+ device TEXT, ts REAL, actor TEXT, state TEXT);
+CREATE TABLE IF NOT EXISTS explanations(alert INTEGER REFERENCES alerts, actor TEXT, ts REAL, content TEXT);
+CREATE TABLE IF NOT EXISTS reports(actor TEXT, ts REAL);
+CREATE INDEX IF NOT EXISTS action_alert ON actions(alert);
+CREATE INDEX IF NOT EXISTS recent ON alerts(device, ts);
+"""
+
+
+class Store:
+    def __init__(self, path, engine, auto, private=False):
+        self.private = private
+        self.path, self.engine, self.auto = path, engine, auto
+        with self.db() as db:
+            db.executescript(SCHEMA)
+
+    @contextmanager
+    def db(self):
+        con = sqlite3.connect(self.path, timeout=10)
+        con.row_factory = sqlite3.Row
+        try:
+            with con:
+                con.execute("PRAGMA foreign_keys=ON")
+                yield con
+        finally:
+            con.close()
+
+    def policy(self):
+        with self.db() as db:
+            return dict(db.execute("select device,state from devices"))
+
+    def act(self, alert, state, actor):
+        with self.db() as db:
+            db.execute("begin immediate")
+            row = db.execute("select device from alerts where id=?", (alert,)).fetchone()
+            if not row:
+                raise LookupError
+            self.change(db, alert, row[0], actor, state)
+
+    @staticmethod
+    def change(db, alert, d, actor, state):
+        db.execute("update devices set state=? where device=?", (state, d))
+        db.execute("insert into actions values(NULL,?,?,?,?,?)", (alert,d,time.time(),actor,state))
+
+    def ingest(self, uid, label, flow, connection=None):
+        f = Flow.model_validate(flow)
+        d = f.device
+        if label not in ("Normal","Unlabelled","Suspicious") and (CASES | PERSONAL_CASES)[label][0] != d:
+            raise ValueError("wrong device")
+        now = time.time()
+        if connection is None:
+            with self.db() as db:
+                db.execute("begin immediate")
+                return self.ingest(uid,label,flow,db)
+        if connection is not None:
+            db = connection
+            db.execute("insert or ignore into devices values(?,?,?,?)",
+                       (d,now,"active",json.dumps(self.engine.reference[d])))
+            row = db.execute("select * from devices where device=?", (d,)).fetchone()
+            if row["state"] == "isolated" or (row["state"] == "blocked" and f.source == "192.0.2.50"):
+                return
+            history = json.loads(row["baseline"])
+            result = self.engine.detect(f, history)
+            cursor = db.execute("insert or ignore into events values(NULL,?,?,?,?,?,?)",
+                                (uid,now,d,label,f.model_dump_json(),json.dumps(result)))
+            if not cursor.rowcount:
+                return
+            if not result["hybrid"]:
+                history = (history + [f.rate])[-80:]
+            db.execute("update devices set seen=?,baseline=? where device=?",
+                       (now,json.dumps(history),d))
+            if result["hybrid"]:
+                aid = cursor.lastrowid
+                title = result["rule"] or ("Unusual traffic rate" if result["behavior"] else "ML anomaly")
+                db.execute("insert into alerts values(?,?,?,?,?,?,?)",
+                           (aid,d,now,title,result["severity"],result["technique"],"disabled" if self.private else "pending"))
+                if self.auto and result["severity"] == "High":
+                    self.change(db,aid,d,"automatic","isolated")
+                return aid, f'{result["severity"]} | {DEVICES[d][0]} | {title} | {result["technique"]}'
+
+    def snapshot(self, query="", level="", before=0, page=None, response_page=1,
+                 since=0, until=0, alert_type="", action="", oldest=False):
+        with self.db() as db:
+            devices = []
+            for row in db.execute("select * from devices order by device"):
+                d = row["device"]
+                name, ip, _, _, findings = DEVICES[d]
+                virtual = db.execute("select 1 from virtual where device=?",(d,)).fetchone()
+                if self.private:
+                    name, ip, findings = (name if d not in ("camera","light","plug") else d.title()), "Docker" if virtual else "CSV", []
+                points = db.execute("""select coalesce(sum(case severity when 'High' then 30
+                    when 'Medium' then 15 else 5 end),0) from alerts where device=? and ts>?""",
+                    (d,time.time()-3600)).fetchone()[0]
+                status = "offline" if row["state"] == "active" and time.time()-row["seen"]>15 else row["state"]
+                if self.private and not virtual and row["state"]=="active":
+                    status="imported"
+                    if db.execute("select 1 from paused where device=?",(d,)).fetchone():
+                        ip,status="Docker","paused"
+                baseline = json.loads(row["baseline"])
+                devices.append(dict(device=d,name=name,ip=ip,findings=findings,status=status,
+                                    seen=row["seen"],rate=round(sum(baseline)/len(baseline),1),
+                                    risk=min(100,15*len(findings)+points)))
+            filters = """ from alerts a where (?=0 or a.id<?) and (?='' or a.severity=?)
+                and (a.device||' '||title||' '||technique||' '||a.id) like ?"""
+            args = (before,before,level,level,"%"+query+"%")
+            if page is not None:
+                filters += " and not exists(select 1 from actions where alert=a.id)"
+            matched = db.execute("select count(*)"+filters,args).fetchone()[0]
+            pages = max(1,(matched+4)//5)
+            current = min(pages,max(1,page or 1))
+            order = "a.id desc limit 30"
+            if page is not None:
+                order = """case a.severity when 'Critical' then 0 when 'High' then 1
+                    when 'Medium' then 2 when 'Low' then 3 else 4 end, a.id desc limit 5 offset ?"""
+                args += ((current-1)*5,)
+            alerts = [dict(r) for r in db.execute("""select a.*,
+                (select result from events where id=a.id) as result""" + filters+" order by "+order,args)]
+            types = [r[0] for r in db.execute("""select distinct a.title from actions x
+                join alerts a on x.alert=a.id order by a.title""")]
+            history = """ from actions x join devices d on x.device=d.device join alerts a on x.alert=a.id
+                where (?=0 or x.ts>=?) and (?=0 or x.ts<?) and (?='' or a.title=?) and (?='' or x.state=?)"""
+            if page is not None:
+                # Only the latest action per alert can match dashboard filters.
+                history += " and x.id=(select max(h.id) from actions h where h.alert=x.alert)"
+            params = (since,since,until,until,alert_type,alert_type,action,action)
+            count = db.execute("select count(*)"+history,params).fetchone()[0]
+            rpages = max(1,(count+4)//5)
+            rp = min(rpages,max(1,response_page))
+            order = " order by x.ts,x.id" if oldest else " order by x.ts desc,x.id desc"
+            actions = [dict(r) for r in db.execute("select x.*,d.state as current,a.title,a.severity"+
+                history+order+" limit ? offset ?",params+(5 if page is not None else 20,(rp-1)*5))]
+            events = [dict(r) for r in db.execute("select e.*,a.title,a.technique,a.severity,a.notification from events e left join alerts a on a.id=e.id and not exists(select 1 from actions where alert=e.id) order by e.id desc limit 60")]
+            for row in events + alerts:
+                row["result"] = json.loads(row["result"])
+                if "flow" in row:
+                    row["flow"] = json.loads(row["flow"])
+            return dict(devices=devices,alerts=alerts,events=events,auto=self.auto,
+                        risk=round(sum(d["risk"] for d in devices)/max(1,len(devices))),
+                        total=db.execute("select count(*) from events").fetchone()[0],
+                        count=db.execute("select count(*) from alerts").fetchone()[0],
+                        actions=actions,responseCount=count,responseTypes=types,page=current,pages=pages,matched=matched,responsePage=rp,responsePages=rpages)

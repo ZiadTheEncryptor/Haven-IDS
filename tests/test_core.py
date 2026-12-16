@@ -1,0 +1,90 @@
+import os
+import tempfile
+import unittest
+from unittest.mock import patch
+import httpx
+from app.detection import Engine, metrics
+from app.lab import CASES, DEVICES, fixture
+from app.store import Store
+from app.services import notify, explain
+
+
+class Pipeline(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.engine = Engine()
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.s = Store(tmp.name+"/test.db",self.engine,False)
+
+    def send(self,d,case="Normal",uid="abc"):
+        return self.s.ingest(uid,case,fixture(d,case).model_dump())
+
+    def test_normal(self):
+        for d in ("camera","light","plug"):
+            self.assertIsNone(self.send(d,uid=d))
+        state=self.s.snapshot()
+        self.assertEqual(state["risk"],25)
+        self.assertEqual(len(state["devices"]),3)
+        self.assertEqual(state["count"],0)
+
+    def test_personal_catalog(self):
+        self.assertEqual(len(DEVICES),17)
+        self.s.private=True
+        for d in DEVICES:
+            self.assertIsNone(self.send(d,uid=d))
+        self.assertEqual(len(self.s.snapshot()["devices"]),17)
+        self.assertEqual(self.s.snapshot()["risk"],0)
+
+    def test_rules(self):
+        for case,(d,_) in CASES.items():
+            self.assertTrue(self.send(d,case,case))
+            alert=self.s.snapshot()["alerts"][0]
+            self.assertEqual(alert["title"],case.split(" · ")[0])
+            self.assertTrue(alert["technique"].startswith("T"))
+        self.assertEqual(self.s.snapshot()["count"],8)
+
+    def test_auto(self):
+        self.s.auto=True
+        aid,_=self.send("camera","DoS · camera")
+        self.assertEqual(self.s.policy()["camera"],"isolated")
+        self.send("camera",uid="during")
+        self.assertEqual(self.s.snapshot()["total"],1)
+        self.s.act(aid,"active","admin")
+        self.send("camera",uid="after")
+        self.assertEqual(self.s.snapshot()["total"],2)
+
+    def test_block(self):
+        aid,_=self.send("plug","Unauthorized MQTT")
+        self.s.act(aid,"blocked","admin")
+        self.send("plug","Unauthorized MQTT","second")
+        self.send("plug",uid="normal")
+        self.send("plug",uid="normal")
+        self.assertEqual(self.s.snapshot()["total"],2)
+        self.assertEqual(self.s.snapshot()["devices"][0]["risk"],30)
+
+    def test_evaluation(self):
+        self.assertEqual(metrics([1,0,0,1],[1,0,1,0])["F1"],.5)
+        self.assertEqual(metrics([],[])["FPR"],0)
+        results = self.engine.evaluate()
+        print(results["lab"]["All"],results["CICIoT2023"]["XGB"]["All"])
+        self.assertEqual(results["lab"]["All"]["hybrid"]["TP"],96)
+
+    def test_integrations(self):
+        row={"title":"DoS","severity":"High"}
+        with patch.dict(os.environ,{},clear=True):
+            self.assertEqual(notify("test"),"disabled")
+            self.assertIn("Local",explain(row))
+        with patch.dict(os.environ,dict(TELEGRAM_TOKEN="test",TELEGRAM_CHAT_ID="lab",
+                        LLM_API_KEY="test",LLM_URL="https://example.invalid",LLM_MODEL="test")):
+            with patch("app.services.httpx.post",return_value=httpx.Response(200,json={"ok":True})):
+                self.assertEqual(notify("test"),"sent")
+            with patch("app.services.httpx.post",side_effect=httpx.TimeoutException("offline")):
+                self.assertEqual(notify("test"),"failed")
+                self.assertIn("Local",explain(row))
+            with patch("app.services.httpx.post",return_value=httpx.Response(200,
+                       request=httpx.Request("POST","https://example.invalid"),
+                       json={"choices":[{"message":{"content":"Summary"}}]})):
+                self.assertEqual(explain(row),"AI · Summary")

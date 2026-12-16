@@ -1,0 +1,647 @@
+import csv
+import re
+from weakref import WeakValueDictionary
+import httpx
+import asyncio
+from . import live, wifi, recovery
+import io
+import json
+import logging
+import os
+import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
+from typing import Literal
+
+import uvicorn
+from fastapi import BackgroundTasks, FastAPI, Depends, HTTPException, Request, Response, Query
+from fastapi.staticfiles import StaticFiles
+from pydantic import SecretStr, BaseModel, Field
+
+from . import security, services, workspaces
+from .detection import Engine
+from .lab import connect, CASES, PERSONAL_CASES, DeviceKind, DEVICES
+from .store import Store
+
+ROOT = os.getenv("STATE_DIR","/state")
+users = security.accounts()
+engine = Engine()
+evaluation = engine.evaluate()
+store = Store(ROOT+"/home.db",engine,os.getenv("AUTO_ISOLATE")=="true")
+worker = ThreadPoolExecutor(max_workers=1)
+fleet = live.Fleet()
+
+
+def deliver(aid, text):
+    status = services.notify(text)
+    with store.db() as db:
+        db.execute("update alerts set notification=? where id=?",(status,aid))
+
+
+def publish_policy(client):
+    client.publish("lab/policy",json.dumps(store.policy()),qos=1,retain=True)
+
+
+def receive(client, _, msg):
+    try:
+        if len(msg.payload)>4096:
+            return
+        if msg.topic==fleet.reply:
+            fleet.receive(msg.payload)
+            return
+        alert = store.ingest(**json.loads(msg.payload))
+        if alert:
+            publish_policy(client)
+            worker.submit(deliver,*alert)
+    except Exception:
+        logging.exception("Could not process lab observation")
+
+
+@asynccontextmanager
+async def lifespan(app):
+    with store.db() as db:
+        pending=db.execute("select owner,id from pending_space_deletion").fetchall()
+    for owner,uid in pending:
+        workspaces.purge(store,ROOT,owner,uid)
+    fleet.load(store,ROOT,engine)
+    bridge=wifi.Wifi(ROOT)
+    app.state.wifi=bridge
+    bridge.restore(store)
+    with store.db() as db:
+        for name in workspaces.private_keys(db):
+            bridge.restore(workspace(name))
+    client = connect(receive,["lab/flows",fleet.reply])
+    app.state.client = client
+    client.on_connect = lambda c,*_: (c.subscribe("lab/flows",1),c.subscribe(fleet.reply,1),publish_policy(c))
+    task=asyncio.create_task(fleet.run(client))
+    yield
+    task.cancel()
+    jobs=list(bridge.tasks.values())
+    for job in jobs:
+        job.cancel()
+    await asyncio.gather(*jobs,return_exceptions=True)
+    await asyncio.gather(task,return_exceptions=True)
+    client.disconnect()
+    client.loop_stop()
+
+
+app = FastAPI(lifespan=lifespan,openapi_url=None)
+app.state.accounts=store
+with store.db() as db:
+    db.executescript(recovery.SCHEMA+workspaces.SCHEMA)
+    db.execute("delete from settings_resets")
+    db.execute("delete from activation")
+
+
+@app.middleware("http")
+async def protect(request: Request, call_next):
+    if request.method=="POST" and request.headers.get("x-lab")!="1":
+        return Response(status_code=403)
+    response = await call_next(request)
+    response.headers.update({"Cache-Control":"no-store","X-Content-Type-Options":"nosniff",
+        "Content-Security-Policy":"default-src 'self'; frame-ancestors 'none'; object-src 'none'"})
+    return response
+
+
+class Credentials(BaseModel):
+    model_config = {"extra":"forbid"}
+    name: str = Field(max_length=30)
+    password: str = Field(max_length=256)
+
+
+class Registration(Credentials):
+    email:str=Field(max_length=254)
+
+
+class Email(BaseModel):
+    email:str=Field(max_length=254)
+
+
+class Reset(BaseModel):
+    code:str=Field(max_length=64)
+    password:str=Field(max_length=256)
+
+
+class PasswordChange(BaseModel):
+    model_config = {"extra":"forbid"}
+    current: SecretStr=Field(min_length=1,max_length=256)
+    new: SecretStr=Field(min_length=1,max_length=256)
+
+
+@app.post("/api/account/password")
+def change_password(data:PasswordChange,response:Response,request:Request,name=Depends(security.user)):
+    current=data.current.get_secret_value()
+    password=data.new.get_secret_value()
+    security.check_password(password)
+    if current==password:
+        raise HTTPException(422,"Choose a different password.")
+    recovery.limit(store,"confirm:"+name,10)
+    with store.db() as db:
+        db.execute("begin immediate")
+        try:
+            security.login(store,users,name,current)
+        except HTTPException:
+            raise HTTPException(403,"Incorrect current password.")
+        recovery.replace_password(db,name,password)
+    response.delete_cookie(security.session_name(request),secure=True,httponly=True,samesite="strict")
+    return {"changed":True}
+
+
+class CurrentPassword(BaseModel):
+    password: SecretStr=Field(max_length=256)
+
+
+class AccountEmail(Email):
+    model_config={"extra":"forbid"}
+    password:SecretStr=Field(default=SecretStr(""),max_length=256)
+    ticket:SecretStr=Field(default=SecretStr(""),max_length=64)
+
+
+class EmailCode(BaseModel):
+    code:SecretStr=Field(max_length=32)
+
+
+def confirm_password(name,password):
+    try:
+        security.login(store,users,name,password)
+    except HTTPException:
+        raise HTTPException(403,"Incorrect current password.")
+
+
+def session_key(request):
+    return recovery.fingerprint(request.cookies[security.session_name(request)])
+
+
+@app.post("/api/account/email/request")
+def email_request(data:CurrentPassword,request:Request,name=Depends(security.user)):
+    recovery.limit(store,"confirm:"+name,10)
+    confirm_password(name,data.password.get_secret_value())
+    recovery.request_change(store,app.state.wifi.cipher,name,session_key(request))
+    return {"sent":True}
+
+
+@app.post("/api/account/email/verify")
+def email_verify(data:EmailCode,request:Request,name=Depends(security.user)):
+    ticket=recovery.verify_change(store,name,session_key(request),data.code.get_secret_value())
+    return {"ticket":ticket}
+
+
+@app.post("/api/account/email")
+def account_email(data:AccountEmail,request:Request,name=Depends(security.user)):
+    with store.db() as db:
+        active=recovery.verified(db,name)
+    if not active and time.time()-request.state.signed_in>600:
+        if not data.password.get_secret_value():
+            raise HTTPException(403,"Confirm your Haven password or sign in again.")
+        recovery.limit(store,"confirm:"+name,10)
+        confirm_password(name,data.password.get_secret_value())
+    recovery.activate_request(store,app.state.wifi.cipher,name,session_key(request),
+                              data.email,data.ticket.get_secret_value())
+    return {"sent":True}
+
+
+@app.post("/api/account/email/activate")
+def activate_address(data:EmailCode,request:Request,name=Depends(security.user)):
+    recovery.activate(store,name,session_key(request),data.code.get_secret_value())
+    return {"verified":True}
+
+
+class Brevo(Email):
+    api_key:SecretStr=Field(max_length=512)
+    password:SecretStr=Field(max_length=256)
+
+
+@app.post("/api/admin/brevo")
+def configure_mail(data:Brevo,name=Depends(security.user)):
+    if name!="admin":
+        raise HTTPException(403,"Administrator only.")
+    recovery.limit(store,"confirm:"+name,10)
+    confirm_password(name,data.password.get_secret_value())
+    recovery.configure(store,app.state.wifi.cipher,data.email,data.api_key.get_secret_value())
+    return {"saved":True}
+
+
+class RecoveryDestination(BaseModel):
+    model_config={"extra":"forbid"}
+
+
+class VerifiedPassword(BaseModel):
+    ticket:SecretStr=Field(max_length=64)
+    password:SecretStr=Field(max_length=256)
+
+
+@app.post("/api/account/forgot")
+def settings_forgot(data:RecoveryDestination,request:Request,name=Depends(security.user)):
+    recovery.request_settings_reset(store,app.state.wifi.cipher,name,session_key(request))
+    return {"sent":True}
+
+
+@app.post("/api/account/forgot/verify")
+def settings_code(data:EmailCode,request:Request,name=Depends(security.user)):
+    ticket=recovery.verify_settings_reset(store,name,session_key(request),data.code.get_secret_value())
+    return {"ticket":ticket}
+
+
+@app.post("/api/account/forgot/reset")
+def settings_reset(data:VerifiedPassword,request:Request,response:Response,name=Depends(security.user)):
+    recovery.finish_settings_reset(store,name,session_key(request),data.ticket.get_secret_value(),
+                                   data.password.get_secret_value())
+    response.delete_cookie(security.session_name(request),secure=True,httponly=True,samesite="strict")
+    return {"changed":True}
+
+
+@app.post("/api/forgot")
+def forgot(data:Email,tasks:BackgroundTasks):
+    email=recovery.address(data.email)
+    with store.db() as db:
+        if not db.execute("select 1 from brevo").fetchone():
+            raise HTTPException(503,"Email recovery is not configured. Ask the administrator to connect Brevo.")
+    recovery.limit(store,"send",20)
+    tasks.add_task(recovery.send,store,app.state.wifi.cipher,email)
+    return {"accepted":True}
+
+
+@app.post("/api/reset")
+def reset(data:Reset):
+    recovery.limit(store,"reset",30)
+    recovery.reset(store,data.code,data.password)
+    return {"changed":True}
+
+
+@app.post("/api/register", status_code=201)
+def register(data: Registration):
+    name = data.name.strip().lower()
+    security.register(store,name,data.password,data.email)
+    return {"name":name,"role":"user"}
+
+
+@app.post("/api/login")
+def login(request: Request,data: Credentials, response: Response):
+    name = data.name.strip().lower()
+    token = security.login(store,users,name,data.password)
+    response.set_cookie(security.session_name(request),token,secure=True,httponly=True,samesite="strict",max_age=7200)
+    return {"role":security.role(name)}
+
+
+@app.post("/api/logout")
+def logout(request: Request,response: Response):
+    response.delete_cookie(security.session_name(request),secure=True,httponly=True,samesite="strict")
+
+
+class NewSpace(BaseModel):
+    model_config={"extra":"forbid"}
+    title:str=Field(max_length=96)
+
+
+@app.post("/api/workspaces",status_code=201)
+def create_workspace(data:NewSpace,name=Depends(security.operator)):
+    return workspaces.create(store,name,data.title)
+
+
+space_locks=WeakValueDictionary()
+
+
+async def selected_space(request:Request,name=Depends(security.user)):
+    uid=request.headers.get("x-haven-space")
+    lock=space_locks.setdefault(name,asyncio.Lock())
+    async with lock:
+        role=workspaces.select(store,name,uid)
+        if role.endswith(":empty") and request.url.path!="/api/state":
+            raise HTTPException(409,"Create a workspace first.")
+        yield role
+
+
+def editable_space(role=Depends(selected_space)):
+    if role=="viewer":
+        raise HTTPException(403,"Read-only account")
+    return role
+
+
+class DeleteSpace(BaseModel):
+    title:str
+    confirmed:Literal[True]
+
+
+def named_target(role,uid):
+    owner,_,selected=role.partition(":")
+    if not selected and role!="admin":
+        selected="personal"
+    if selected!=uid or (uid!="personal" and not re.fullmatch("[a-f0-9]{32}",uid)):
+        raise HTTPException(403,"Only the active private workspace can be changed.")
+    return owner
+
+
+@app.post("/api/workspaces/{uid}/rename")
+def rename_space(uid:str,data:NewSpace,role=Depends(editable_space)):
+    return workspaces.rename(store,named_target(role,uid),uid,data.title)
+
+
+@app.post("/api/workspaces/{uid}/delete")
+async def delete_space(uid:str,data:DeleteSpace,role=Depends(editable_space)):
+    owner=named_target(role,uid)
+    workspaces.detach(store,owner,uid,data.title)
+    path=str(workspaces.database_path(ROOT,role))
+    fleet.forget(role,path)
+    bridge=app.state.wifi
+    tasks=[]
+    for key,task in list(bridge.tasks.items()):
+        if key[0]==path:
+            tasks.append(task)
+            task.cancel()
+            bridge.tasks.pop(key,None)
+    await asyncio.gather(*tasks,return_exceptions=True)
+    for key in list(bridge.status):
+        if key[0]==path:
+            bridge.status.pop(key,None)
+    workspaces.purge(store,ROOT,owner,uid)
+    return {"deleted":True}
+
+
+def workspace(name):
+    return store if name=="admin" else workspaces.personal(ROOT,engine,name)
+
+
+@app.post("/api/wifi/scan")
+async def scan(role=Depends(editable_space)):
+    from pathlib import Path
+    try:
+        Path("/requests/browse").touch()
+    except OSError:
+        raise HTTPException(503,"Wi-Fi helper unavailable")
+    return {"requested":True}
+
+
+@app.post("/api/wifi/list")
+async def list_entities(data:wifi.Config,role=Depends(editable_space)):
+    return await wifi.choices(data)
+
+
+@app.get("/api/wifi/saved")
+async def saved_devices(role=Depends(editable_space)):
+    space=workspace(role)
+    bridge=app.state.wifi
+    with space.db() as db:
+        rows=db.execute("select id,config from wifi where enabled=1").fetchall()
+    hubs={}
+    for uid,blob in rows:
+        try:
+            cfg=wifi.Config.model_validate_json(bridge.cipher.decrypt(blob))
+        except (ValueError,wifi.InvalidToken):
+            continue
+        if cfg.mode=="Home Assistant":
+            hubs.setdefault(cfg.host,(uid,cfg))
+    result=[]
+    for uid,cfg in list(hubs.values())[:4]:
+        try:
+            for item in await wifi.choices(cfg):
+                result.append(dict(item,hub=uid))
+        except HTTPException:
+            continue
+    return result
+
+
+@app.post("/api/wifi/saved/{uid}/link")
+async def link_saved(uid:str,target:str,role=Depends(editable_space)):
+    space=workspace(role)
+    bridge=app.state.wifi
+    with space.db() as db:
+        row=db.execute("select config from wifi where id=? and enabled=1",(uid,)).fetchone()
+    if not row:
+        raise HTTPException(404,"Hub unavailable")
+    cfg=wifi.Config.model_validate_json(bridge.cipher.decrypt(row[0]))
+    for item in await wifi.choices(cfg):
+        if item["id"]==target:
+            cfg.target=target
+            cfg.name=(item["name"] or target)[:48]
+            cfg.metric="auto"
+            return bridge.add(space,cfg)
+    raise HTTPException(404,"Entity unavailable")
+
+
+@app.post("/api/wifi")
+async def link_wifi(data:wifi.Config,role=Depends(editable_space)):
+    return app.state.wifi.add(workspace(role),data)
+
+
+@app.post("/api/wifi/{uid}/{action}")
+async def toggle_wifi(uid:str,action:Literal["pause","resume"],role=Depends(editable_space)):
+    space=workspace(role)
+    with space.db() as db:
+        row=db.execute("select config from wifi where id=?",(uid,)).fetchone()
+        if not row:
+            raise HTTPException(404,"Device unavailable")
+        db.execute("update wifi set enabled=? where id=?",(action=="resume",uid))
+    if action=="pause":
+        app.state.wifi.stop(space,uid)
+    else:
+        app.state.wifi.start(space,uid,row[0])
+    return {"action":action}
+
+
+@app.post("/api/sensors/{uid}/remove")
+async def remove_sensor(uid:str,role=Depends(editable_space)):
+    with workspace(role).db() as db:
+        if not db.execute("delete from sensors where id=?",(uid,)).rowcount:
+            raise HTTPException(404,"Device unavailable")
+    app.state.wifi.stop(workspace(role),uid)
+    return {"removed":True}
+
+
+def personal_only(role):
+    if security.role(role)!="user":
+        raise HTTPException(403,"Personal workspace only")
+    return workspace(role)
+
+
+@app.post("/api/docker/link")
+async def link_docker(data:Credentials,role=Depends(editable_space)):
+    space=personal_only(role)
+    name=data.name.strip().lower()
+    if not name.isascii() or not name.isalnum() or not data.password.startswith("dckr_pat_"):
+        raise HTTPException(422,"Use a Docker ID and a personal access token.")
+    try:
+        async with httpx.AsyncClient(timeout=10,trust_env=False) as client:
+            res=await client.post("https://hub.docker.com/v2/auth/token",
+                                  json={"identifier":name,"secret":data.password})
+            if res.status_code in (400,401,403):
+                raise HTTPException(422,"Docker Hub could not verify these credentials.")
+            res.raise_for_status()
+            if not res.json().get("access_token"):
+                raise ValueError
+    except (httpx.HTTPError,ValueError):
+        raise HTTPException(502,"Docker Hub unavailable. Try again later.")
+    with space.db() as db:
+        db.execute("insert or replace into docker_identity values(1,?)",(name,))
+    return {"linked":name}
+
+
+@app.post("/api/docker/unlink")
+def unlink_docker(role=Depends(editable_space)):
+    with personal_only(role).db() as db:
+        db.execute("delete from docker_identity")
+    return {"linked":None}
+
+
+@app.post("/api/device/remove")
+async def remove_device(device:DeviceKind,role=Depends(editable_space)):
+    space=personal_only(role)
+    with space.db() as db:
+        db.execute("begin immediate")
+        if not db.execute("delete from devices where device=?",(device,)).rowcount:
+            raise HTTPException(404,"Device unavailable")
+        db.execute("delete from explanations where alert in (select id from alerts where device=?)",(device,))
+        for table in ("virtual","paused","actions","alerts","events"):
+            db.execute(f"delete from {table} where device=?",(device,))
+    fleet.active.pop((role,device),None)
+    return {"removed":device}
+
+
+@app.post("/api/device")
+async def add_device(device:DeviceKind, role=Depends(editable_space)):
+    if role=="admin":
+        raise HTTPException(409,"Admin devices are managed by Docker")
+    space=workspace(role)
+    if space.policy().get(device,"active")!="active":
+        raise HTTPException(409,"Restore device first")
+    with space.db() as db:
+        db.execute("insert or ignore into virtual values(?)",(device,))
+        db.execute("delete from paused where device=?",(device,))
+        db.execute("insert or ignore into devices values(?,?,?,?)",
+                   (device,0,"active",json.dumps(engine.reference[device])))
+    fleet.active[role,device]=space
+    return {"device":device}
+
+
+@app.post("/api/device/stop")
+async def stop_device(device:DeviceKind,role=Depends(editable_space)):
+    if role=="admin":
+        raise HTTPException(403)
+    with workspace(role).db() as db:
+        if db.execute("delete from virtual where device=?",(device,)).rowcount:
+            db.execute("insert or ignore into paused values(?)",(device,))
+    fleet.active.pop((role,device),None)
+    return {"stopped":True}
+
+
+class Upload(BaseModel):
+    csv: str = Field(max_length=200000)
+
+
+@app.post("/api/import")
+def upload(data:Upload, role=Depends(editable_space)):
+    if role=="admin":
+        raise HTTPException(409,"Use a personal workspace to import CSV")
+    return workspaces.upload(workspace(role),data.csv)
+
+
+@app.get("/api/state")
+def state(q: str=Query("",max_length=100), level: str="", before: int=0, page: int | None=None, response_page: int=1,
+          since: int=0, until: int=0, alert_type: str=Query("",max_length=120),
+          action: str="", oldest: bool=False, role=Depends(selected_space)):
+    account,_,space_id=role.partition(":")
+    space_id=space_id or ("discussion" if role=="admin" else "personal")
+    with store.db() as db:
+        custom=workspaces.listing(db,account)
+        email=db.execute("select email from recovery where name=?",(account,)).fetchone()
+        active=recovery.verified(db,account)
+        configured=bool(db.execute("select 1 from brevo").fetchone())
+    if space_id=="empty":
+        return dict(name=account,role=security.role(account),spaceId="empty",spaces=custom,
+                    accountEmail=email[0] if email else None,emailVerified=active,mailReady=configured,kinds={})
+    space=workspace(role)
+    devices=space.policy()
+    with space.db() as db:
+        identity=db.execute("select username from docker_identity").fetchone()
+    choices=CASES | PERSONAL_CASES if space.private else CASES
+    cases=[case for case,(device,_) in choices.items() if device in devices]
+    return dict(**space.snapshot(q,level,before,page,response_page,since,until,alert_type,action,oldest),role=security.role(account),name=account,spaceId=space_id,spaces=custom,personal=space.private,accountEmail=email[0] if email else None,emailVerified=active,mailReady=configured,cases=cases,dockerId=identity[0] if identity else None,kinds={k:v[0] for k,v in DEVICES.items()},sensors=live.sensors(space,app.state.wifi.status),
+                nearby=wifi.nearby() if role!="viewer" else [],
+                connected=app.state.client.is_connected() if not space.private else None)
+
+
+@app.post("/api/run")
+def run(case: str, role=Depends(editable_space)):
+    choices=CASES | PERSONAL_CASES if security.role(role)=="user" else CASES
+    if case not in choices:
+        raise HTTPException(422,"Unknown scenario")
+    d = choices[case][0]
+    space=workspace(role)
+    if space.policy().get(d)!="active":
+        raise HTTPException(409,"Restore the device first")
+    if space.private:
+        workspaces.simulate(space,d,case)
+        return {"queued":case}
+    if app.state.client.publish("lab/run",case,qos=1).rc:
+        raise HTTPException(503,"Broker unavailable")
+    return {"queued":case}
+
+
+@app.get("/api/response/{aid}/history")
+def response_history(aid:int, role=Depends(selected_space)):
+    with workspace(role).db() as db:
+        return [dict(row) for row in db.execute(
+            "select ts,actor,state from actions where alert=? order by id desc",(aid,))]
+
+
+@app.post("/api/response/{aid}")
+def respond(aid:int, state:Literal["blocked","isolated","active"], role=Depends(editable_space)):
+    space=workspace(role)
+    try:
+        space.act(aid,state,role.partition(":")[0])
+    except LookupError:
+        raise HTTPException(404,"Alert missing")
+    if not space.private:
+        publish_policy(app.state.client)
+    return {"state":state}
+
+
+@app.post("/api/explain/{aid}")
+def explain(aid:int, role=Depends(selected_space)):
+    with workspace(role).db() as db:
+        row = db.execute("select * from alerts where id=?",(aid,)).fetchone()
+        if not row:
+            raise HTTPException(404,"Alert missing")
+        text = services.explain(row,external=role=="admin")
+        db.execute("insert into explanations values(?,?,?,?)",(aid,role.partition(":")[0],time.time(),text))
+        return {"text":text}
+
+
+@app.get("/api/evaluation")
+def scores(role=Depends(selected_space)):
+    return evaluation if role=="admin" else workspaces.evaluate(workspace(role))
+
+
+@app.get("/api/labels.csv")
+def labels(role=Depends(selected_space)):
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["event","timestamp","device","label","prediction","severity"])
+    with workspace(role).db() as db:
+        for i,t,d,label,result in db.execute("select id,ts,device,label,result from events"):
+            r = json.loads(result)
+            writer.writerow([i,t,d,label,r["hybrid"],r["severity"]])
+    return Response(buf.getvalue(),media_type="text/csv",headers={"Content-Disposition":"attachment; filename=labels.csv"})
+
+
+@app.get("/api/report.pdf")
+def pdf(role=Depends(selected_space)):
+    content = services.report(workspace(role).snapshot(),scores(role))
+    with workspace(role).db() as db:
+        db.execute("insert into reports values(?,?)",(role.partition(":")[0],time.time()))
+    return Response(content,media_type="application/pdf")
+
+
+@app.get("/metrics")
+def metrics(request: Request):
+    if request.headers.get("authorization")!="Bearer "+os.environ["METRICS_KEY"]:
+        raise HTTPException(403)
+    s = store.snapshot()
+    return Response(f"home_risk {s['risk']}\nhome_events {s['total']}\nhome_alerts {s['count']}\n",
+                    media_type="text/plain; version=0.0.4")
+
+
+app.mount("/",StaticFiles(directory="web",html=True))
+
+if __name__=="__main__":
+    cert,key = security.tls(ROOT)
+    uvicorn.run(app,host="0.0.0.0",port=8443,ssl_certfile=cert,ssl_keyfile=key,access_log=False)

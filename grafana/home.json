@@ -1,0 +1,77 @@
+{
+  "title": "Smart Home IDS",
+  "schemaVersion": 39,
+  "refresh": "5s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Traffic observations",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lab"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 12
+      },
+      "targets": [
+        {
+          "expr": "home_events",
+          "refId": "A",
+          "legendFormat": "events"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Alerts",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lab"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 8,
+        "h": 12
+      },
+      "targets": [
+        {
+          "expr": "home_alerts",
+          "refId": "A",
+          "legendFormat": "alerts"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Home risk",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lab"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 12
+      },
+      "targets": [
+        {
+          "expr": "home_risk",
+          "refId": "A",
+          "legendFormat": "risk"
+        }
+      ]
+    }
+  ]
+}

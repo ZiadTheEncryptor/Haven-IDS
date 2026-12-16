@@ -1,0 +1,82 @@
+import os
+import logging
+from io import BytesIO
+from datetime import datetime, timezone
+import httpx
+from reportlab.pdfgen.canvas import Canvas
+
+
+def notify(text):
+    token, chat = os.getenv("TELEGRAM_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
+    if not token or not chat:
+        return "disabled"
+    try:
+        r = httpx.post(f"https://api.telegram.org/bot{token}/sendMessage",
+                       json=dict(chat_id=chat,text=text),timeout=8)
+        return "sent" if r.is_success and r.json()["ok"] else "failed"
+    except Exception:
+        logging.warning("Telegram delivery failed")
+        return "failed"
+
+
+def explain(row, external=True):
+    title = row["title"]
+    reasons = {"Port scanning":"One source contacted many services.",
+               "Brute force":"The device recorded repeated rejected logins.",
+               "ARP spoofing":"The network address binding changed unexpectedly.",
+               "DoS":"The traffic volume could overwhelm this device.",
+               "Unauthorized MQTT":"The broker recorded a message without permission.",
+               "Unusual traffic rate":"Traffic differs from this device's normal range.",
+               "ML anomaly":"Both models flagged this traffic pattern as unusual."}
+    key = os.getenv("LLM_API_KEY")
+    if external and key and os.getenv("LLM_URL","").startswith("https://"):
+        try:
+            r = httpx.post(os.environ["LLM_URL"],headers={"Authorization":"Bearer "+key},
+                           json={"model":os.environ["LLM_MODEL"],"messages":[{"role":"user",
+                           "content":"Explain this simulated IDS alert in two plain sentences. No commands. "
+                           +title+" "+row["severity"]+" "+reasons[title]}]}, timeout=15)
+            r.raise_for_status()
+            return "AI · "+r.json()["choices"][0]["message"]["content"][:1400]
+        except Exception:
+            logging.warning("Explanation provider unavailable")
+    return "Local summary · "+reasons[title]+" Review recent activity before deciding whether to isolate it."
+
+
+def report(state, evaluation):
+    buf = BytesIO()
+    c = Canvas(buf, pagesize=(595,842))
+    c.setTitle("Smart Home IDS | Security report")
+    def header():
+        c.setFillColorRGB(.04,.12,.18)
+        c.rect(0,755,595,87,fill=1,stroke=0)
+        c.setFillColorRGB(1,1,1)
+        c.setFont("Helvetica-Bold",18)
+        c.drawString(36,795,"Smart Home IDS   /   Lab security report")
+        c.setFont("Helvetica",10)
+        c.drawString(36,774,datetime.now(timezone.utc).strftime("%d %b %Y   %H:%M UTC"))
+        c.setFillColorRGB(.05,.13,.19)
+        c.setFont("Helvetica",10)
+    header()
+    y=728
+    def line(text):
+        nonlocal y
+        if y<40:
+            c.showPage()
+            header()
+            y=728
+        c.drawString(36,y,text)
+        y-=18
+    line(f"Home risk {state['risk']}/100    |    {state['total']} observations    |    {state['count']} alerts")
+    for d in state["devices"]:
+        line(f"{d['name']}   /   {d['status']}   /   Risk {d['risk']}   /   "+", ".join(d["findings"]))
+    line(" ")
+    line(("Workspace" if "private" in evaluation else "Synthetic")+" evaluation    /    Precision     Recall     F1     FPR")
+    for name, m in evaluation["lab"]["All"].items():
+        line(name+"     "+"     ".join(f"{m[k]:.2%}" for k in ("precision","recall","F1","FPR")))
+    line(" ")
+    line("Latest 30 alerts    /    UTC")
+    for a in state["alerts"]:
+        ts=datetime.fromtimestamp(a["ts"],timezone.utc).strftime("%Y-%m-%d %H:%M")
+        line(f"{ts}   #{a['id']}   {a['device']}   {a['severity']}   {a['title']}    {a['technique']}")
+    c.save()
+    return buf.getvalue()

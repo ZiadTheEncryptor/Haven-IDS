@@ -1,0 +1,82 @@
+import random
+from statistics import mean, pstdev
+
+import numpy as np
+import pandas as pd
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import train_test_split
+from xgboost import XGBClassifier
+
+from .lab import CASES, DEVICES, fixture
+from .signatures import signature, TECHNIQUES
+
+
+def features(f):
+    return [f.rate, mean(f.sizes), pstdev(f.sizes), min(f.sizes), max(f.sizes),
+            int(f.proto == "TCP"), int(f.proto == "UDP"), int(f.proto == "ARP"), 0, 0]
+
+
+def metrics(truth, predictions):
+    y, p = np.array(truth, dtype=bool), np.array(predictions, dtype=bool)
+    tp, fp, tn, fn = [int(x.sum()) for x in (y & p, ~y & p, ~y & ~p, y & ~p)]
+    return dict(TP=tp, FP=fp, TN=tn, FN=fn, precision=tp/max(1, tp+fp),
+                recall=tp/max(1, tp+fn), F1=2*tp/max(1, 2*tp+fp+fn), FPR=fp/max(1, fp+tn))
+
+
+class Engine:
+    def __init__(self):
+        df = pd.read_csv("data/cic.csv").dropna().drop_duplicates()
+        labels = df.pop("Label")
+        train, test, a, b = train_test_split(df.to_numpy(), labels, stratify=labels != "BENIGN",
+                                              test_size=.25, random_state=471)
+        y = (a != "BENIGN").astype(int)
+        self.models = {
+            "RF": RandomForestClassifier(n_estimators=60, random_state=471, n_jobs=1,
+                                         class_weight="balanced"),
+            "XGB": XGBClassifier(n_estimators=65, max_depth=5, n_jobs=1, random_state=471,
+                                 scale_pos_weight=(1-y.mean())/y.mean())
+        }
+        self.public = {}
+        for name, model in self.models.items():
+            model.fit(train, y)
+            pred = model.predict(test)
+            self.public[name] = {"All": metrics(b != "BENIGN", pred)}
+            for label in sorted(set(b)-{"BENIGN"}):
+                mask = b.isin(["BENIGN", label])
+                self.public[name][label] = metrics(b[mask] != "BENIGN", pred[mask])
+        rng = random.Random(471)
+        self.reference = {d: [fixture(d, rng=rng).rate for _ in range(40)] for d in DEVICES}
+
+    def detect(self, flow, history):
+        rule = signature(flow)
+        x = np.array([features(flow)])
+        rf, xgb = [float(model.predict_proba(x)[0, 1]) for model in self.models.values()]
+        z = abs(flow.rate - mean(history)) / max(.1, pstdev(history))
+        ml = min(rf, xgb) >= .85
+        behavior = z >= 4
+        triggered = bool(rule or behavior or ml)
+        severity = ("High" if rule and (behavior or ml) else "Medium" if rule or behavior
+                    else "Low" if ml else "Normal")
+        return dict(rule=rule, technique=TECHNIQUES.get(rule, "Unmapped"), RF=rf, XGB=xgb,
+                    ML=ml, behavior=behavior, deviation=round(z, 2), hybrid=triggered,
+                    severity=severity)
+
+    def evaluate(self):
+        rng = random.Random(720)
+        rows = []
+        for case in ["Normal", *CASES]:
+            for i in range(48 if case == "Normal" else 12):
+                d = list(DEVICES)[i%3] if case == "Normal" else CASES[case][0]
+                f = fixture(d, case, rng)
+                if case == "Normal" and i % 16 == 0:
+                    f.rate *= 1.65  # Legitimate short bursts in the test set.
+                result = self.detect(f, self.reference[d])
+                rows.append((case, result))
+        out = {}
+        for case in ["All", *CASES]:
+            selected = [(c != "Normal", r) for c, r in rows if case == "All" or c in (case, "Normal")]
+            out[case] = {method: metrics([y for y, _ in selected],
+                         [r[method] >= .85 if method in ("RF","XGB") else bool(r[method])
+                          for _, r in selected])
+                         for method in ("rule", "RF", "XGB", "ML", "behavior", "hybrid")}
+        return dict(lab=out, CICIoT2023=self.public)

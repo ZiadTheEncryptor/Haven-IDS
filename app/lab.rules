@@ -1,0 +1,5 @@
+alert udp any any -> any 40001 (msg:"Port scanning"; content:"|7c|wide|7c|"; sid:1000001; rev:1;)
+alert udp any any -> any 40001 (msg:"Brute force"; content:"|7c|rejected|7c|"; sid:1000002; rev:1;)
+alert udp any any -> any 40001 (msg:"ARP spoofing"; content:"|7c|binding|7c|"; sid:1000003; rev:1;)
+alert udp any any -> any 40001 (msg:"DoS"; content:"|7c|busy|7c|"; sid:1000004; rev:1;)
+alert udp any any -> any 40001 (msg:"Unauthorized MQTT"; content:"|7c|denied|7c|"; sid:1000005; rev:1;)

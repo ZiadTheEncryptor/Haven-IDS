@@ -1,0 +1,845 @@
+const $ = id => document.getElementById(id)
+const time = t => new Date(t*1000).toLocaleString()
+const pct = n => (100*n).toFixed(1)+'%'
+let page=1,response_page=1, state, timer, version=0
+function toast(message) {
+  $('toast').textContent=message
+  $('toast').hidden=false
+  clearTimeout(timer)
+  timer=setTimeout(()=>$('toast').hidden=true,3500)
+}
+// Only a reload may reuse the tab selector. New and restored tabs start clean.
+const tabKey='haven.tab'
+const resetCode=location.hash.match(/^#reset=([A-Z2-9]{16})$/)?.[1]
+if(resetCode)history.replaceState(null,'',location.pathname)
+const reloadId=!resetCode && performance.getEntriesByType('navigation')[0]?.type==='reload'
+  ? sessionStorage.getItem(tabKey) : null
+if(!reloadId)sessionStorage.removeItem(tabKey)
+const tabHeaders={'X-Haven-Tab':reloadId||crypto.randomUUID(),'X-Lab':'1'}
+const spaceKey='haven.space'
+if(!reloadId)sessionStorage.removeItem(spaceKey)
+if(reloadId && sessionStorage.getItem(spaceKey))tabHeaders['X-Haven-Space']=sessionStorage.getItem(spaceKey)
+function switchSpace(id){
+  if(state.spaceId===id)return
+  sessionStorage.setItem(spaceKey,id)
+  location.reload()
+}
+$('discussionLab').onclick=()=>switchSpace('discussion')
+$('spaceList').onchange=e=>{if(e.target.value)switchSpace(e.target.value)}
+let editingSpace=null
+function openSpaceForm(mode){
+  const selected=state.spaces.find(x=>x.id===state.spaceId)
+  if(mode!=='create'&&!selected)return
+  editingSpace={mode,id:selected?.id,title:selected?.title}
+  const removing=mode==='delete'
+  $('spaceForm').reset()
+  $('spaceError').textContent=''
+  $('newSpaceTitle').textContent=removing?'Delete workspace?':mode==='rename'?'Rename workspace':'New workspace'
+  $('spaceDescription').textContent=removing?
+    'Permanently delete “'+selected.title+'” and all its devices, readings, imported data, alerts and saved connections? This cannot be undone.':
+    mode==='rename'?'Your devices and history will stay in this workspace.':'Start with an empty workspace. You can switch back at any time.'
+  $('spaceNameLabel').hidden=$('spaceName').disabled=removing
+  $('spaceName').value=mode==='rename'?selected.title:''
+  $('createSpace').textContent=removing?'Delete workspace':mode==='rename'?'Save name':'Create workspace'
+  $('createSpace').classList.toggle('danger',removing)
+  $('spaceDialog').showModal()
+  if(removing)$('cancelSpace').focus()
+  else $('spaceName').select()
+}
+$('newSpace').onclick=()=>openSpaceForm('create')
+$('renameSpace').onclick=()=>openSpaceForm('rename')
+$('deleteSpace').onclick=()=>openSpaceForm('delete')
+$('cancelSpace').onclick=()=>$('spaceDialog').close()
+$('spaceDialog').oncancel=e=>{if($('createSpace').disabled)e.preventDefault()}
+$('spaceForm').onsubmit=async e=>{
+  e.preventDefault()
+  const {mode,id,title}=editingSpace
+  $('spaceError').textContent=''
+  $('cancelSpace').disabled=$('createSpace').disabled=true
+  try{
+    if(mode==='delete'){
+      await api('workspaces/'+id+'/delete',{title,confirmed:true})
+      const remaining=state.spaces.filter(x=>x.id!==id)
+      const next=remaining.find(x=>x.id==='personal')||remaining[0]
+      if(next)switchSpace(next.id)
+      else{sessionStorage.removeItem(spaceKey);location.reload()}
+    }else if(mode==='rename'){
+      await api('workspaces/'+id+'/rename',{title:$('spaceName').value})
+      $('spaceDialog').close()
+      await refresh()
+      toast('Workspace renamed')
+    }else{
+      const result=await api('workspaces',{title:$('spaceName').value})
+      switchSpace(result.id)
+    }
+  }catch(err){$('spaceError').textContent=err.message}
+  finally{$('cancelSpace').disabled=$('createSpace').disabled=false}
+}
+let spaceSnapshot=''
+function renderSpaces(s){
+  $('adminSpaces').hidden=s.role==='viewer'
+  $('discussionLab').hidden=s.role!=='admin'
+  $('discussionLab').setAttribute('aria-pressed',String(s.spaceId==='discussion'))
+  const named=s.spaces
+  const snapshot=JSON.stringify(named)
+  if(snapshot!==spaceSnapshot){
+    spaceSnapshot=snapshot
+    $('spaceList').replaceChildren(new Option('Select workspace',''),...named.map(x=>new Option(x.title,x.id)))
+    $('spaceList').options[0].disabled=true
+    $('spaceList').hidden=!named.length
+  }
+  const current=s.spaces.find(x=>x.id===s.spaceId)
+  $('renameSpace').hidden=$('deleteSpace').hidden=!current
+  $('spaceList').value=current?.id||''
+  $('spaceList').classList.toggle('current',!!current)
+  $('spaceHeading').textContent=current?.title||'Your private workspace'
+  $('overview').textContent=current?.title||'Home overview'
+  $('spaceHint').textContent=s.personal?'Devices, imports and reports stay in this workspace.':'Original devices, alerts and reports'
+}
+window.addEventListener('pagehide',()=>{
+  $('spaceDialog').close()
+  $('emailSettings').close()
+  $('main').hidden=true
+  $('modal').close()
+  hidePasswords()
+})
+window.addEventListener('pageshow',e=>{
+  if(e.persisted){sessionStorage.removeItem(tabKey);location.reload()}
+})
+for(const link of document.querySelectorAll('a[href^="/api/"]')){
+  link.onclick=async e=>{
+    e.preventDefault()
+    const r=await fetch(link.href,{headers:tabHeaders})
+    if(!r.ok)throw Error('Download unavailable. Check your session.')
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(await r.blob())
+    a.download=link.pathname.split('/').pop()
+    a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+  }
+}
+async function api(route, body) {
+  const response=await fetch('/api/'+route,body===undefined?{headers:tabHeaders}:{
+    method:'POST',headers:{...tabHeaders,'Content-Type':'application/json'},body:JSON.stringify(body)})
+  if(response.status===401)sessionStorage.removeItem(tabKey)
+  if(response.status===401 && state){location.reload();throw Error("Sign in again")}
+  if(response.status===401){menu(false);$("navBox").hidden=true;wifiMode();$('login').hidden=false;$('main').hidden=$('logout').hidden=true;$('identity').textContent='';$('modal').close()}
+  if(response.status===404 && route.startsWith('state?') && tabHeaders['X-Haven-Space'] && !($('spaceDialog').open && $('createSpace').disabled)){sessionStorage.removeItem(spaceKey);location.reload();throw Error('Workspace unavailable.')}
+  if(!response.ok){
+    const detail=(await response.json()).detail
+    throw Error(typeof detail==='string'?detail:'Check the required fields and try again.')
+  }
+  return response.json()
+}
+window.onunhandledrejection=e=>toast(e.reason.message)
+let signup=false
+function hidePasswords(){
+  $('showPassword').checked=false
+  $('password').type=$('confirm').type='password'
+  $('capsWarning').hidden=true
+}
+$('showPassword').onchange=()=>{
+  $('password').type=$('confirm').type=$('showPassword').checked?'text':'password'
+}
+for(const event of ['keydown','keyup']){
+  document.addEventListener(event,e=>{
+    if(!$('recovery').hidden)$('resetCaps').hidden=!e.getModifierState('CapsLock')
+    if(!$('login').hidden)$('capsWarning').hidden=!e.getModifierState('CapsLock')
+  })
+}
+$('login').oninput=()=>{$('authError').textContent=''}
+function authMode(create){
+  hidePasswords()
+  $('forgot').hidden=create
+  $('emailLabel').hidden=$('email').disabled=!create
+  if(!create)$('email').value=''
+  signup=create
+  $('heading').textContent=create?'Create account':'Welcome to Haven'
+  $('intro').textContent=create?'Start with an empty workspace for your own devices and datasets.':'Sign in to monitor your smart home.'
+  $('signupFields').hidden=$('nameHelp').hidden=$('confirm').disabled=!create
+  $('password').autocomplete=create?'new-password':'current-password'
+  $('password').value=$('confirm').value=$('authError').textContent=''
+  $('submitAuth').textContent=create?'Create account':'Sign in →'
+  $('switchAuth').textContent=create?'Back to sign in':'Create account'
+}
+$('switchAuth').onclick=()=>authMode(!signup)
+$('login').onsubmit=async e=>{
+  e.preventDefault()
+  const name=$('name').value.trim(), password=$('password').value
+  $('authError').textContent=''
+  $('forgot').disabled=$('submitAuth').disabled=$('switchAuth').disabled=true
+  try{
+    if(signup){
+      if(!/^[a-zA-Z0-9_.-]{3,30}$/.test(name))throw Error($('nameHelp').textContent)
+      if([...password].length<8 || !/[A-Z]/.test(password) || !/[\p{P}\p{S}]/u.test(password))throw Error($('rules').textContent)
+      if(password!==$('confirm').value)throw Error('Passwords do not match.')
+      await api('register',{name,password,email:$('email').value.trim()})
+      authMode(false)
+      toast('Account created. Sign in to verify your email.')
+      $('password').focus()
+      return
+    }
+    await api('login',{name,password})
+    sessionStorage.setItem(tabKey,tabHeaders['X-Haven-Tab'])
+    hidePasswords()
+    $('password').value=''
+    await refresh()
+    if(state.role!=='viewer'&&state.spaceId!=='empty')scanNearby()
+  }catch(error){$('authError').textContent=error.message}
+  finally{$('forgot').disabled=$('submitAuth').disabled=$('switchAuth').disabled=false}
+}
+function resetStep(hasCode,notice){
+  $('login').hidden=true
+  $('password').value=$('confirm').value=''
+  $('recovery').hidden=false
+  $('resetTitle').textContent=hasCode?'Reset password':'Forgot password?'
+  $('resetIntro').textContent=notice||(hasCode?'Enter the single-use code from your email. It expires in 15 minutes.':'Enter the email address linked to your account.')
+  $('requestLabel').hidden=$('requestEmail').disabled=hasCode
+  $('resetFields').hidden=$('resetFields').disabled=!hasCode
+  $('resetSubmit').textContent=hasCode?'Change password':'Send reset email'
+  $('changeStep').textContent=hasCode?'Request another code':'I have a code'
+  $('resetError').textContent=$('newPassword').value=$('newConfirm').value=$('code').value=''
+  $('showNew').checked=false
+  $('newPassword').type=$('newConfirm').type='password'
+  $('resetCaps').hidden=true
+  $(hasCode?'code':'requestEmail').focus()
+}
+function backToLogin(){
+  $('recovery').reset()
+  $('recovery').hidden=true
+  authMode(false)
+  $('login').hidden=false
+  $('name').focus()
+}
+$('showNew').onchange=()=>{
+  $('newPassword').type=$('newConfirm').type=$('showNew').checked?'text':'password'
+}
+$('forgot').onclick=()=>resetStep(false)
+$('backLogin').onclick=backToLogin
+$('changeStep').onclick=()=>resetStep($('resetFields').hidden)
+$('recovery').onsubmit=async e=>{
+  e.preventDefault()
+  $('resetError').textContent=''
+  $('backLogin').disabled=$('changeStep').disabled=$('resetSubmit').disabled=true
+  try{
+    if($('resetFields').hidden){
+      await api('forgot',{email:$('requestEmail').value.trim()})
+      resetStep(true,'If this email is linked to an account, a code will arrive shortly. It expires in 15 minutes.')
+    }else{
+      const password=$('newPassword').value
+      if(password!==$('newConfirm').value)throw Error('Passwords do not match.')
+      await api('reset',{code:$('code').value.trim(),password})
+      backToLogin()
+      toast('Password changed. Sign in with your new password.')
+    }
+  }catch(err){$('resetError').textContent=err.message}
+  finally{$('backLogin').disabled=$('changeStep').disabled=$('resetSubmit').disabled=false}
+}
+$('settings').onclick=()=>{resetEmailForm();$('emailSettings').showModal()}
+$('closeSettings').onclick=()=>$('emailSettings').close()
+function toggleChange(){
+  for(const key of ['currentPass','changedPass','repeatPass']){
+    $(key).type=$('revealChange').checked?'text':'password'
+  }
+}
+$('revealChange').onchange=toggleChange
+for(const event of ['keydown','keyup']){
+  $('changePassword').addEventListener(event,e=>{
+    $('changeCaps').hidden=!e.getModifierState('CapsLock')
+  })
+}
+for(const details of $('emailSettings').querySelectorAll('details')){
+  details.ontoggle=()=>{
+    if(details.open)return
+    if(details.id==='passwordDetails')clearPassForm()
+    const form=details.querySelector('form')
+    form.reset()
+    form.querySelector('[role=alert]').textContent=''
+    toggleChange()
+    $('changeCaps').hidden=true
+  }
+}
+$('emailSettings').onclose=()=>{
+  clearPassForm()
+  for(const details of $('emailSettings').querySelectorAll('details'))details.open=false
+  resetEmailForm()
+  $('settingsStatus').textContent=''
+}
+let passStage='normal',passTicket='',passRevision=0,firstAddress=''
+function showPassStage(stage){
+  passStage=stage
+  const normal=stage==='normal',send=stage==='send',verify=stage==='verify'
+  $('normalPassword').hidden=$('currentPass').disabled=!normal
+  $('settingsReset').hidden=normal
+  $('settingsCodeRow').hidden=$('settingsCode').disabled=!verify
+  $('passwordPair').hidden=$('changedPass').disabled=$('repeatPass').disabled=send||verify
+  $('forgotBack').hidden=normal
+  $('forgotRestart').hidden=!verify&&stage!=='reset'
+  $('passwordSubmit').textContent=send?'Send code':verify?'Verify code':'Save new password'
+  $('changeError').textContent=''
+  $('forgotHint').textContent=send?'Send a reset code to '+state.accountEmail+'?':
+    verify?'Enter the code sent to '+firstAddress+'. It expires in 15 minutes.':'Code verified. Choose a new password.'
+  $('changeCaps').hidden=true
+}
+function clearPassForm(){
+  passRevision++
+  passTicket=firstAddress=''
+  $('changePassword').reset()
+  toggleChange()
+  $('passwordSubmit').disabled=false
+  showPassStage('normal')
+}
+function beginRecovery(){
+  if(!state.emailVerified){
+    $('addressDetails').open=true
+    $('settingsStatus').textContent='Verify your account email first, then request a password reset code.'
+    return
+  }
+  clearPassForm()
+  showPassStage('send')
+  $('passwordSubmit').focus()
+}
+$('settingsForgot').onclick=$('forgotRestart').onclick=beginRecovery
+$('forgotBack').onclick=clearPassForm
+$('changePassword').onsubmit=async e=>{
+  e.preventDefault()
+  const revision=passRevision
+  $('changeError').textContent=$('settingsStatus').textContent=''
+  $('passwordSubmit').disabled=true
+  try{
+    if(passStage==='send'){
+      firstAddress=state.accountEmail
+      await api('account/forgot',{})
+      if(revision!==passRevision)return
+      showPassStage('verify')
+      $('settingsCode').focus()
+      return
+    }
+    if(passStage==='verify'){
+      const result=await api('account/forgot/verify',{code:$('settingsCode').value.trim()})
+      if(revision!==passRevision)return
+      passTicket=result.ticket
+      $('settingsCode').value=''
+      showPassStage('reset')
+      $('changedPass').focus()
+      return
+    }
+    const password=$('changedPass').value
+    if(password!==$('repeatPass').value)throw Error('Passwords do not match.')
+    if(passStage==='reset')await api('account/forgot/reset',{ticket:passTicket,password})
+    else await api('account/password',{current:$('currentPass').value,new:password})
+    sessionStorage.removeItem(tabKey)
+    sessionStorage.setItem('haven.changed','yes')
+    location.reload()
+  }catch(err){if(revision===passRevision)$('changeError').textContent=err.message}
+  finally{if(revision===passRevision)$('passwordSubmit').disabled=false}
+}
+$('deliveryForm').onsubmit=async e=>{
+  e.preventDefault()
+  const form=e.target,button=form.querySelector('button'),error=form.querySelector('[role=alert]')
+  error.textContent=''
+  button.disabled=true
+  try{
+    await api('admin/brevo',{email:$('mailSender').value.trim(),api_key:$('mailKey').value,password:$('mailConfirm').value})
+    await refresh()
+    $('delivery').open=false
+    $('settingsStatus').textContent='Brevo connected. You can now verify your account email.'
+  }catch(err){error.textContent=err.message}
+  finally{button.disabled=false;$('mailKey').value=$('mailConfirm').value=''}
+}
+$('verifyBanner').onclick=()=>{
+  $('settings').click()
+  $('addressDetails').open=true
+}
+let emailStep='',emailTicket='',emailRevision=0
+function emailStage(step){
+  emailStep=step
+  const enter=step==='add'||step==='save'
+  $('emailError').textContent=''
+  $('passwordRow').hidden=$('bindSecret').disabled=step!=='request'
+  $('codeRow').hidden=$('changeCode').disabled=step!=='verify'&&step!=='activate'
+  $('emailRow').hidden=$('bindAddress').disabled=!enter
+  if(step==='add')$('bindAddress').value=state.accountEmail||''
+  $('emailCaption').textContent=step==='add'?'Email':'New email'
+  $('restartEmail').hidden=step!=='verify'&&step!=='save'&&step!=='activate'
+  $('emailHint').textContent={
+    add:'Enter your email to receive a verification code.',
+    activate:'Enter the 8-digit code sent to '+$('bindAddress').value+'. It expires in 10 minutes.',
+    request:'Confirm your password to send a code to your current email.',
+    verify:'Enter the code sent to your current email. It expires in 10 minutes.',
+    save:'Enter your new address to verify it. Your old address stays active until then.'
+  }[step]
+  $('saveEmail').textContent={add:'Send verification code',activate:'Activate email',request:'Send verification code',verify:'Verify code',save:'Send verification code'}[step]
+}
+function resetEmailForm(){
+  emailRevision++
+  emailTicket=''
+  $('bindEmail').reset()
+  $('saveEmail').disabled=$('restartEmail').disabled=false
+  if(state)emailStage(state.emailVerified?'request':'add')
+}
+$('addressDetails').addEventListener('toggle',()=>{if(!$('addressDetails').open)resetEmailForm()})
+$('restartEmail').onclick=resetEmailForm
+$('bindEmail').onsubmit=async e=>{
+  e.preventDefault()
+  const revision=emailRevision
+  $('saveEmail').disabled=$('restartEmail').disabled=true
+  $('settingsStatus').textContent=$('emailError').textContent=''
+  try{
+    if(emailStep==='activate'){
+      await api('account/email/activate',{code:$('changeCode').value.trim()})
+      if(revision!==emailRevision)return
+      emailStep='done'
+    }else if(emailStep==='request'){
+      await api('account/email/request',{password:$('bindSecret').value})
+      if(revision!==emailRevision)return
+      emailStage('verify')
+      $('changeCode').focus()
+    }else if(emailStep==='verify'){
+      const result=await api('account/email/verify',{code:$('changeCode').value.trim()})
+      if(revision!==emailRevision)return
+      emailTicket=result.ticket
+      $('changeCode').value=''
+      emailStage('save')
+      $('bindAddress').focus()
+    }else{
+      const data={email:$('bindAddress').value.trim()}
+      if(emailStep==='add')data.password=$('bindSecret').value
+      else data.ticket=emailTicket
+      await api('account/email',data)
+      if(revision!==emailRevision)return
+      $('changeCode').value=''
+      emailStage('activate')
+      $('changeCode').focus()
+      return
+    }
+    if(emailStep==='done'){
+      await refresh()
+      if(revision!==emailRevision)return
+      $('addressDetails').open=false
+      $('settingsStatus').textContent='Email saved. Password reset codes will go to this address.'
+    }
+  }catch(err){
+    if(revision===emailRevision){
+      $('emailError').textContent=err.message
+      if(err.message.startsWith('Confirm your Haven password'))$('passwordRow').hidden=$('bindSecret').disabled=false
+    }
+  }
+  finally{
+    if(revision===emailRevision){
+      $('saveEmail').disabled=$('restartEmail').disabled=false
+      $('bindSecret').value=''
+    }
+  }
+}
+$('logout').onclick=async()=>{await api('logout',{});sessionStorage.removeItem(tabKey);location.reload()}
+$('close').onclick=()=>$('modal').close()
+$('dockerLink').onclick=async()=>{
+  if(state.dockerId){
+    await api('docker/unlink',{})
+    await refresh()
+  }else{
+    $('dockerForm').hidden=!$('dockerForm').hidden
+    $('dockerToken').value=$('dockerError').textContent=''
+  }
+}
+$('dockerForm').onsubmit=async e=>{
+  e.preventDefault()
+  $('verifyDocker').disabled=true
+  try{
+    await api('docker/link',{name:$('dockerName').value,password:$('dockerToken').value})
+    $('dockerForm').hidden=true
+    await refresh()
+  }catch(err){$('dockerError').textContent=err.message}
+  finally{$('dockerToken').value='';$('verifyDocker').disabled=false}
+}
+function menu(open){
+  $('pages').hidden=!open
+  $('menuToggle').setAttribute('aria-expanded',String(open))
+}
+$('menuToggle').onclick=()=>menu($('pages').hidden)
+$('pages').onclick=()=>menu(false)
+document.addEventListener('click',e=>{if(!$('navBox').contains(e.target))menu(false)})
+$('navBox').onfocusout=e=>{if(e.relatedTarget&&!$('navBox').contains(e.relatedTarget))menu(false)}
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!$('pages').hidden){menu(false);$('menuToggle').focus()}
+})
+function dateBoundary(id,next=false){
+  const day=$(id).value
+  if(!day)return 0
+  const date=new Date(day+'T00:00:00')
+  if(next)date.setDate(date.getDate()+1)
+  return date.getTime()/1000
+}
+function logParams(){
+  return {since:dateBoundary('logFrom'),until:dateBoundary('logTo',true),
+    alert_type:$('logType').value,action:$('logAction').value,oldest:$('logSort').value==='old'}
+}
+$('logFilters').onchange=()=>{response_page=1;refresh()}
+$('logClear').onclick=()=>{
+  for(const el of $('logFilters').querySelectorAll('select,input'))el.value=''
+  $('logSort').value='new'
+  response_page=1
+  refresh()
+}
+function showPage(){
+  const links=[...$('pages').children]
+  const active=links.find(a=>a.hash===location.hash&&!a.hidden)||links[0]
+  for(const link of links){
+    if(link===active)link.setAttribute('aria-current','page')
+    else link.removeAttribute('aria-current')
+  }
+  document.querySelectorAll('[data-page]').forEach(el=>el.hidden='#'+el.dataset.page!==active.hash)
+  if(active.hash==='#traffic'&&state?.events)plot(state)
+}
+window.addEventListener('hashchange',()=>{showPage();window.scrollTo(0,0)})
+window.addEventListener('resize',()=>{if(state?.events&&$('plot').offsetWidth)plot(state)})
+$('trafficDevice').onchange=()=>plot(state)
+function paginate(id,current,total,change){
+  const box=$(id)
+  const key=current+'/'+total
+  if(box.dataset.key===key)return
+  box.dataset.key=key
+  box.replaceChildren()
+  function add(label,n){
+    const b=document.createElement('button')
+    b.textContent=label
+    b.disabled=n<1||n>total
+    if(n===current)b.setAttribute('aria-current','page')
+    b.onclick=async()=>{change(n);await refresh();$(id==='alertPages'?'priority':'actions').scrollIntoView({block:'nearest'})}
+    box.append(b)
+  }
+  add('← Prev',current-1)
+  const start=Math.max(1,Math.min(current-2,total-4))
+  for(let i=start;i<=Math.min(total,start+4);i++)add(i,i)
+  add('Next →',current+1)
+  const hint=document.createElement('span')
+  hint.textContent='Page '+current+' of '+total
+  box.append(hint)
+}
+let runWatch
+function checkRun(s){
+  const last=runWatch?.event
+  if(last&&(!s.devices.some(d=>d.device===last.device)||s.events.some(e=>e.id===last.id&&last.title&&!e.title))){
+    runWatch=null
+    $('scenarioResult').hidden=true
+    $('scenarioReview').onclick=null
+  }
+  if(!runWatch||runWatch.event)return
+  const e=s.events.find(e=>e.id>runWatch.after&&e.label===runWatch.name)
+  if(!e&&Date.now()<runWatch.until)return
+  $('run').disabled=false
+  if(!e){
+    $('scenarioText').textContent='No matching reading received. Check the device status and try again.'
+    runWatch=null
+    return
+  }
+  runWatch.event=e
+  $('trafficDevice').value=e.device
+  $('scenarioText').textContent=e.label+' · '+e.flow.rate.toFixed(1)+' packets/s · '+(e.title?e.severity+' alert #'+e.id:'No alert raised')
+  $('scenarioReview').hidden=!e.title
+  $('scenarioReview').onclick=()=>reviewAlert(e)
+}
+function plot(s){
+  const pick=$('trafficDevice'), key=JSON.stringify(s.devices.map(d=>d.device))
+  if(key!==pick.dataset.key){
+    const old=pick.value
+    pick.dataset.key=key
+    pick.replaceChildren(new Option('All devices',''),...s.devices.map(d=>new Option(d.name,d.device)))
+    pick.value=s.devices.some(d=>d.device===old)?old:''
+  }
+  checkRun(s)
+  const rows=s.events.filter(e=>!pick.value||pick.value===e.device).reverse()
+  const canvas=$('plot')
+  const points=[]
+  canvas.hidden=!rows.length
+  $('legend').replaceChildren()
+  $('feed').textContent=rows.length?time(rows[0].ts)+' → '+time(rows.at(-1).ts)+' · '+rows.length+' readings in order · last 60 observations':'Waiting for readings'
+  if(!rows.length)return
+  const w=canvas.width=canvas.offsetWidth*2
+  canvas.height=420
+  const c=canvas.getContext('2d')
+  const device=s.devices.find(d=>d.device===pick.value)
+  const peak=Math.max(4,Math.ceil(Math.max(device?.rate||0,...rows.map(e=>e.flow.rate))*1.1/4)*4)
+  const height=rate=>386-354*rate/peak
+  c.font='23px Arial'
+  for(let i=0;i<=4;i++){
+    const y=height(peak*i/4)
+    c.strokeStyle='#293a48';c.beginPath();c.moveTo(88,y);c.lineTo(w,y);c.stroke()
+    c.fillStyle='#abc2d6';c.fillText(peak*i/4,4,y+7,78)
+  }
+  if(device){
+    const y=height(device.rate)
+    c.setLineDash([10,10]);c.lineWidth=3;c.strokeStyle='#d6e2ef'
+    c.beginPath();c.moveTo(88,y);c.lineTo(w,y);c.stroke();c.setLineDash([])
+  }
+  s.devices.forEach((d,i)=>{
+    const last=rows.findLast(e=>e.device===d.device)
+    if(!last)return
+    const color='hsl('+((165+i*137)%360)+' 75% 69%)'
+    const item=document.createElement('div'),name=document.createElement('b'),detail=document.createElement('p')
+    name.textContent='● '+d.name
+    name.style.color=color
+    detail.textContent='Latest '+last.flow.rate.toFixed(1)+' · Usual '+d.rate+' packets/s'
+    item.append(name,detail)
+    $('legend').append(item)
+    c.strokeStyle=color;c.lineWidth=5;c.beginPath()
+    rows.forEach((e,j)=>{
+      if(e.device!==d.device)return
+      const x=rows.length===1?w/2:110+(w-146)*j/(rows.length-1),y=height(e.flow.rate)
+      const p={x,y,e,d,color}
+      points.push(p)
+      c.lineTo(x,y)
+    })
+    c.stroke()
+  })
+  points.sort((a,b)=>a.e.id-b.e.id)
+  for(const {x,y,e,color} of points){
+    c.fillStyle=color;c.beginPath();c.arc(x,y,6,0,Math.PI*2);c.fill()
+  }
+  for(const {x,y,e} of points){
+    const selected=e.id===runWatch?.event?.id
+    if(!e.title&&!selected)continue
+    c.save();c.translate(x,y)
+    if(selected){
+      c.strokeStyle='#fff';c.lineWidth=3;c.beginPath();c.arc(0,0,20,0,Math.PI*2);c.stroke()
+      c.fillStyle='#fff';c.textAlign=x>w/2?'right':'left'
+      c.fillText('Run #'+e.id,x>w/2?-24:24,y<90?38:-24)
+    }
+    c.rotate(Math.PI/4);c.fillStyle=e.title?'#ff818a':'#fff';c.fillRect(-9,-9,18,18)
+    c.restore()
+  }
+
+}
+function render(s){
+  if(state && state.name!==s.name){location.reload();return}
+  if(!state){
+    $('kind').replaceChildren(...Object.entries(s.kinds).map(([key,label])=>new Option(label+' · '+key,key)))
+  }
+  $('dockerIdentity').textContent=s.dockerId?'Docker Hub · '+s.dockerId:''
+  $('dockerLink').textContent=s.dockerId?'Unlink Docker Hub':'Link Docker Hub'
+  $('settings').hidden=false
+  $('linkedNotice').textContent=s.accountEmail?'Account email · '+s.accountEmail:'No account email yet'
+  $('delivery').hidden=s.role!=='admin'
+  $('deliveryTitle').textContent=s.mailReady?'Brevo · Connected':'Set up Brevo email delivery'
+  $('verifyBanner').hidden=!s.accountEmail||s.emailVerified
+  $('addressTitle').textContent=s.emailVerified?'Change email':s.accountEmail?'Verify email':'Account email'
+  if(s.accountEmail)$('linkedNotice').textContent=(s.emailVerified?'Verified · ':'Not verified · ')+s.accountEmail
+  renderSpaces(s)
+  state=s
+  $('login').hidden=true
+  $('main').hidden=$('logout').hidden=false
+  $('navBox').hidden=s.spaceId==='empty'
+  $('identity').textContent=s.name
+  if(s.spaceId==='empty'){
+    $('main').classList.add('emptyAccount')
+    $('spaceHint').textContent='No workspaces yet. Create one to start monitoring devices.'
+    return
+  }
+  if($('main').classList.contains('emptyAccount')){location.reload();return}
+  if(s.role!=='viewer')tabHeaders['X-Haven-Space']=s.spaceId
+  renderSensors(s)
+  $('personal').hidden=!s.personal||s.role==='viewer'
+  $('connection').textContent=s.connected===null?'PERSONAL WORKSPACE':s.connected?'●  MQTT CONNECTED':'○  BROKER OFFLINE'
+  updateNearby(s)
+  $('simulate').hidden=s.role==='viewer'||!s.cases.length
+  if(JSON.stringify([...$('case').options].map(o=>o.value))!==JSON.stringify(s.cases)){
+    $('case').replaceChildren(...s.cases.map(k=>new Option(k,k)))
+  }
+  $('kpis').innerHTML=[['Home risk',s.risk+' / 100'],['Observations',s.total],['Alerts',s.count]].map(([name,n])=>
+    '<div class="card"><span>'+name+'</span><div class="number">'+n+'</div></div>').join('')
+  const latestRates=new Map([...s.events].reverse().map(e=>[e.device,e.flow.rate]))
+  $('devices').innerHTML=s.devices.map(d=>`<div class="card"><div class="row"><b>${d.name}</b><i></i><span class="${d.status}">● ${d.status}</span></div>
+    ${latestRates.has(d.device)?'<p>Latest rate · '+latestRates.get(d.device).toFixed(1)+' packets/s</p>':''}
+    <p>${d.ip} · Baseline ${d.rate} packets/s</p><p>${d.seen?'Last seen '+time(d.seen):'Waiting for Docker'}</p>
+    <p>Risk ${d.risk} / 100</p><progress value="${d.risk}" max="100"></progress>
+    <p>${d.findings.length?'Lab findings · '+d.findings.join(' / '):'Risk based on your alerts'}</p>
+    ${d.ip==='Docker'&&d.status!=='paused'?'<button data-stop="'+d.device+'">Stop Docker device</button>':''}
+    ${s.personal&&s.role!=='viewer'?'<button data-remove="'+d.device+'">Remove device</button>':''}</div>`).join('')||'<p class="empty">No network flows yet</p>'
+  $('labDevices').innerHTML=$('devices').innerHTML
+  $('labHint').hidden=s.personal
+  $('pages').children[1].hidden=s.role==='viewer'
+  showPage()
+  if(runWatch&&!$('plot').offsetWidth)checkRun(s)
+  $('alerts').innerHTML=s.alerts.map(a=>`<div class="row"><span class="${a.severity}">● ${a.severity}</span>
+    <b>${a.title}</b><span>#${a.id} · ${a.device} · ${time(a.ts)} · ${a.technique}</span><i></i>
+    <button data-review="${a.id}">Review</button></div>`).join('')||'<div class="empty">No matching alerts</div>'
+  page=s.page
+  response_page=s.responsePage
+  $('priority').textContent=s.matched+' alerts · Highest severity first, then newest'
+  paginate('alertPages',page,s.pages,n=>page=n)
+  paginate('responsePages',response_page,s.responsePages,n=>response_page=n)
+  const types=$('logType')
+  const key=JSON.stringify(s.responseTypes)
+  if(types.dataset.key!==key){
+    const old=types.value
+    types.dataset.key=key
+    types.replaceChildren(new Option('All types',''),...s.responseTypes.map(t=>new Option(t,t)))
+    if(s.responseTypes.includes(old))types.value=old
+  }
+  const params=logParams()
+  $('logCount').textContent=params.until&&params.since>=params.until?'Choose an end date on or after the start date.':
+    s.responseCount+(s.responseCount===1?' alert':' alerts')+' · latest responses'
+  $('actions').innerHTML=s.actions.map(a=>`<div class="row"><div><b>${a.device} · ${a.state==="active"?"restored":a.state}</b>
+    <p>${time(a.ts)} · #${a.alert} · <span class="${a.severity}">${a.title}</span> · ${a.actor}</p></div><i></i>
+    <span class="${a.current}">Now ${a.current}</span>
+    ${s.role==='viewer'?'':'<button data-edit="'+a.id+'">Change response</button>'}
+    <button data-history="${a.alert}">History</button></div>`).join('')||'<div class="empty">No matching responses</div>'
+}
+$('actions').onclick=async e=>{
+  if(e.target.dataset.history){
+    const id=Number(e.target.dataset.history)
+    const a=state.actions.find(x=>x.alert===id)
+    if(!a)return
+    const entries=await api('response/'+id+'/history')
+    if($('modal').open||location.hash!=='#responses')return
+    $('details').innerHTML=`<small>ALERT #${id}</small><h2>Response history · ${a.device}</h2><p>${a.title} · Newest first</p>`
+    entries.forEach((entry,i)=>{
+      const row=document.createElement('div'),label=document.createElement('b'),info=document.createElement('span')
+      row.className='row'
+      label.className=entry.state
+      label.textContent=({active:'Restored',blocked:'Blocked',isolated:'Isolated'})[entry.state]+(i===0?' · Latest':'')
+      info.textContent=time(entry.ts)+' · '+entry.actor
+      row.append(label,info)
+      $('details').append(row)
+    })
+    $('modal').showModal()
+    $('modal').scrollTop=0
+    return
+  }
+  const a=state.actions.find(x=>x.id===Number(e.target.dataset.edit))
+  if(!a)return
+  $('details').innerHTML=`<small>ALERT #${a.alert}</small><h2>Change response · ${a.device}</h2>
+    <p>Current state · ${a.current}. Changes affect this device across the workspace.</p>
+    <section><button data-action="blocked">Block simulated source</button><button data-action="isolated">Isolate</button><button data-action="active">Restore</button></section>`
+  bindResponse(a.alert,a.current)
+  $('modal').showModal()
+}
+function bindResponse(id,current){
+  const buttons=[...$('details').querySelectorAll('[data-action]')]
+  for(const b of buttons){
+    b.disabled=b.dataset.action===current
+    b.onclick=async()=>{
+      buttons.forEach(x=>x.disabled=true)
+      try{
+        await api('response/'+id+'?state='+b.dataset.action,{})
+        $('modal').close()
+        response_page=1
+        if(runWatch?.event?.id===id){
+          runWatch=null
+          $('scenarioResult').hidden=true
+          $('scenarioReview').onclick=null
+        }
+        toast('Response saved to Response log')
+        await refresh()
+      }finally{buttons.forEach(x=>x.disabled=x.dataset.action===current)}
+    }
+  }
+}
+async function refresh(){
+  const id=++version
+  const s=await api('state?'+new URLSearchParams({q:$('q').value,level:$('level').value,page,response_page,...logParams()}))
+  if(id===version)render(s)
+}
+$('labDevices').onclick=$('devices').onclick=async e=>{
+  const id=e.target.dataset.remove
+  if(id){
+    if(!confirm('Remove '+id+' and permanently delete its readings, imported rows, alerts and actions?'))return
+    await api('device/remove?device='+id,{})
+    return refresh()
+  }
+  if(!e.target.dataset.stop)return
+  await api('device/stop?device='+e.target.dataset.stop,{})
+  await refresh()
+}
+$('addDevice').onclick=async()=>{
+  await api('device?device='+$('kind').value,{})
+  await refresh()
+  toast('Docker device started. Waiting for its first reading.')
+}
+$('importData').onclick=async()=>{
+  const file=$('dataset').files[0]
+  if(!file||file.size>200000)return toast('Choose a CSV file up to 200 KB.')
+  $('importData').disabled=true
+  try{
+    const result=await api('import',{csv:await file.text()})
+    $('dataset').value=''
+    page=1
+    await refresh()
+    toast(result.imported+' observations imported')
+  }finally{$('importData').disabled=false}
+}
+$('run').onclick=async()=>{
+  const name=$('case').value
+  $('run').disabled=true
+  $('scenarioResult').hidden=false
+  $('scenarioReview').hidden=true
+  $('scenarioText').textContent='Waiting for '+name+'…'
+  runWatch=null
+  try{
+    const after=state.events[0]?.id||0
+    await api('run?case='+encodeURIComponent(name),{})
+    runWatch={name,after,until:Date.now()+15000}
+    $('q').value=$('level').value='';page=1
+    setTimeout(refresh,400)
+  }catch(err){
+    $('run').disabled=false
+    $('scenarioText').textContent=err.message
+  }
+}
+$('q').oninput=$('level').onchange=()=>{page=1;refresh()}
+$('alerts').onclick=e=>{
+  const a=state.alerts.find(v=>v.id===Number(e.target.dataset.review))
+  if(a)reviewAlert(a)
+}
+function reviewAlert(a){
+  const r=a.result
+  $('details').innerHTML=`<small>ALERT #${a.id}</small><h2>${a.title} · ${a.device}</h2>
+    <p>${a.severity} · MITRE ATT&CK ${a.technique} · Telegram ${a.notification}</p>
+    <p>Suricata · ${r.rule||'No match'}<br>Random Forest ${pct(r.RF)} · XGBoost ${pct(r.XGB)} · ML ${r.ML?'positive':'negative'}
+    <br>Deviation ${r.deviation} standard deviations · ${r.behavior?'unusual':'within range'}</p>
+    <button id="explain">Explain alert</button><p id="answer"></p>
+    ${state.role!=='viewer'?'<section><button data-action="blocked">Block simulated source</button><button data-action="isolated">Isolate</button><button data-action="active">Restore</button></section>':''}`
+  $('modal').showModal()
+  const answer=$('answer')
+  $('explain').onclick=async()=>{answer.textContent='Reading alert…';answer.textContent=(await api('explain/'+a.id,{})).text}
+  bindResponse(a.id)
+}
+$('evaluate').onclick=async()=>{
+  const data=await api('evaluation')
+  $('details').innerHTML='<h2>Detection evaluation</h2><p>Held-out observations · each scenario includes normal controls</p><select id="sample"></select><div id="scores"></div>'
+  const options=Object.entries(data.lab)
+  if(data.private){
+    $('details').querySelector('p').textContent='Your labelled observations only, including simulations.'
+    if(!Object.keys(data.lab.All).length){
+      $('details').innerHTML='<h2>Detection evaluation</h2><p>No labelled observations yet.</p>'
+      return $('modal').showModal()
+    }
+  }else options.push(['CICIoT2023 · All',{RF:data.CICIoT2023.RF.All,XGB:data.CICIoT2023.XGB.All}])
+  options.forEach(([name],i)=>$('sample').add(new Option(name,i)))
+  $('sample').onchange=()=>{
+    const rows=options[$('sample').selectedIndex][1]
+    $('scores').innerHTML='<table><tr><th>Method</th><th>Precision</th><th>Recall</th><th>F1</th><th>FPR</th><th>TP / FP / TN / FN</th></tr>'+
+    Object.entries(rows).map(([name,m])=>`<tr><td>${name}</td><td>${pct(m.precision)}</td><td>${pct(m.recall)}</td><td>${pct(m.F1)}</td><td>${pct(m.FPR)}</td><td>${[m.TP,m.FP,m.TN,m.FN].join(' / ')}</td></tr>`).join('')+'</table>'
+  }
+  $('sample').onchange();$('modal').showModal()
+}
+
+hidePasswords()
+if(sessionStorage.getItem('haven.changed')){
+  sessionStorage.removeItem('haven.changed')
+  toast('Password changed. Sign in with your new password.')
+}
+if(resetCode){
+  resetStep(true)
+  $('code').value=resetCode
+  $('newPassword').focus()
+}else if(reloadId){
+  $('login').hidden=true
+  refresh().catch(error=>{
+    if(error.message==='Workspace unavailable.'){sessionStorage.removeItem(spaceKey);location.reload();return}
+    $('login').hidden=false
+    if(error.message!=='Sign in again')$('authError').textContent=error.message
+  })
+}
+setInterval(()=>{if(state && $('login').hidden && !$('spaceDialog').open)refresh().catch(()=>{$('connection').textContent='○  RECONNECTING'})},2500)

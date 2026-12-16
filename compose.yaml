@@ -1,0 +1,97 @@
+name: homeids
+x-simulator: &sim
+  restart: always
+  image: homeids:local
+  command: python -m app.lab
+  depends_on: [api]
+  networks: [lab]
+services:
+  broker:
+    restart: always
+    image: eclipse-mosquitto:2
+    volumes: ["./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro"]
+    networks: [lab]
+  api:
+    restart: always
+    build: .
+    image: homeids:local
+    depends_on: [broker]
+    ports: ["127.0.0.1:8443:8443"]
+    networks: [lab, front]
+    volumes: ["state:/state","./.nearby:/nearby:ro","./.nearby/requests:/requests"]
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Run setup first}
+      VIEWER_PASSWORD: ${VIEWER_PASSWORD:?Run setup first}
+      METRICS_KEY: ${METRICS_KEY:?Run setup first}
+      AUTO_ISOLATE: ${AUTO_ISOLATE:-false}
+      TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_URL: ${LLM_URL:-}
+    healthcheck:
+      test: ["CMD","python","-c","import httpx; httpx.get('https://localhost:8443/', verify=False).raise_for_status()"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+  camera:
+    <<: *sim
+    environment: {ROLE: camera}
+  light:
+    <<: *sim
+    environment: {ROLE: light}
+  plug:
+    <<: *sim
+    environment: {ROLE: plug}
+  scenario:
+    <<: *sim
+    environment: {ROLE: scenario}
+  personal:
+    <<: *sim
+    environment: {ROLE: personal}
+  prometheus:
+    restart: always
+    image: prom/prometheus:v3.5.0
+    networks: [lab]
+    environment:
+      METRICS_KEY: ${METRICS_KEY}
+    entrypoint: ["/bin/sh","-ec"]
+    command:
+      - |
+        printf '%s' "$$METRICS_KEY" > /tmp/token
+        exec /bin/prometheus --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus
+    volumes: ["./prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+  grafana:
+    restart: always
+    image: grafana/grafana:12.3.1
+    ports: ["127.0.0.1:3000:3000"]
+    networks: [lab,front]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Run setup first}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/home.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./grafana/source.yaml:/etc/grafana/provisioning/datasources/source.yaml:ro
+      - ./grafana/home.json:/etc/grafana/home.json:ro
+      - grafana-data:/var/lib/grafana
+  browser:
+    profiles: [test]
+    build:
+      context: .
+      dockerfile: Browser.Dockerfile
+    networks: [lab]
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      VIEWER_PASSWORD: ${VIEWER_PASSWORD}
+      GRAFANA_PASSWORD: ${GRAFANA_PASSWORD}
+    volumes: ["./tests:/tests:ro"]
+    command: python /tests/browser.py
+networks:
+  lab:
+    internal: true
+  front: {}
+volumes:
+  state: {}
+  grafana-data: {}

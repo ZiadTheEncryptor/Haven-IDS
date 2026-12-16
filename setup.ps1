@@ -1,0 +1,9 @@
+$ErrorActionPreference = 'Stop'
+if (Test-Path .env) { throw '.env already exists' }
+Get-Content .env.example | ForEach-Object {
+    if ($_ -match '^(ADMIN_PASSWORD|VIEWER_PASSWORD|GRAFANA_PASSWORD|METRICS_KEY)=$') {
+        $bytes = New-Object byte[] 24
+        [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+        $_ + [BitConverter]::ToString($bytes).Replace('-', '')
+    } else { $_ }
+} | Set-Content .env -Encoding ascii

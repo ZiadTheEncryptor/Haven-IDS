@@ -1,0 +1,3 @@
+device,rate,sizes,proto,ports,failures,binding_changed,denied,label
+camera,34,800;850;880,TCP,1,0,false,false,Normal
+plug,7,150;160;170,TCP,1,0,false,true,Suspicious

@@ -1,0 +1,98 @@
+import os
+import time
+import json
+import base64
+import urllib.request
+from playwright.sync_api import sync_playwright, expect
+
+url="https://api:8443"
+headers={"X-Lab":"1"}
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path="/usr/bin/chromium",args=["--no-sandbox"])
+    ctx=browser.new_context(ignore_https_errors=True,viewport={"width":1440,"height":950})
+    p=ctx.new_page()
+    errors=[]
+    p.on("pageerror",lambda exc: errors.append(str(exc)))
+    p.goto(url)
+    req=ctx.request
+    assert req.get(url+"/api/state").status==401
+    def login(role):
+        assert req.post(url+"/api/login",headers=headers,data=dict(name=role,password=os.environ[role.upper()+"_PASSWORD"])).ok
+        p.fill("#name",role)
+        p.fill("#password",os.environ[role.upper()+"_PASSWORD"])
+        p.click("#submitAuth")
+        expect(p.locator("#identity")).to_have_text(role)
+        expect(p.locator("#devices .card")).to_have_count(3 if role=="admin" else 0)
+    def state():
+        return req.get(url+"/api/state").json()
+    login("viewer")
+    assert req.post(url+"/api/response/1?state=active",headers=headers).status==403
+    assert p.locator("#simulate").is_hidden()
+    p.click("#logout")
+    expect(p.locator("#login")).to_be_visible()
+    login("admin")
+    print("HTTPS, login, viewer restrictions, inventory OK")
+    p.click("#menuToggle")
+    p.click('#pages a[href="#traffic"]')
+    for case in state()["cases"]:
+        count=state()["count"]
+        p.select_option("#case",label=case)
+        p.click("#run")
+        for _ in range(50):
+            s=state()
+            if s["count"]>count:
+                break
+            time.sleep(.2)
+        assert s["count"]>count and s["alerts"][0]["title"]==case.split(" · ")[0],case
+        a=s["alerts"][0]
+        if s["auto"]:
+            req.post(url+"/api/response/"+str(a["id"])+"?state=active",headers=headers)
+        print(case,"OK")
+    p.click("#menuToggle")
+    p.click('#pages a[href="#traffic"]')
+    p.fill("#q","Unauthorized MQTT")
+    p.locator('[data-review="'+str(a["id"])+'"]').click()
+    p.click("#explain")
+    expect(p.locator("#answer")).to_contain_text("Local summary")
+    p.click('[data-action="blocked"]')
+    expect(p.locator("#devices")).to_contain_text("blocked")
+    assert req.post(url+"/api/run?case=Unauthorized%20MQTT",headers=headers).status==409
+    p.click("#menuToggle")
+    p.click('#pages a[href="#responses"]')
+    p.locator("#actions button").first.click()
+    p.click('[data-action="isolated"]')
+    expect(p.locator("#devices")).to_contain_text("isolated")
+    def seen():
+        return next(d["seen"] for d in state()["devices"] if d["device"]=="plug")
+    t=seen()
+    time.sleep(5)
+    assert seen()==t
+    p.click("#menuToggle")
+    p.click('#pages a[href="#responses"]')
+    p.locator("#actions button").first.click()
+    p.click('[data-action="active"]')
+    time.sleep(5)
+    assert seen()>t
+    p.click("#evaluate")
+    expect(p.locator("#scores")).to_contain_text("hybrid")
+    p.click("#close")
+    assert req.get(url+"/api/report.pdf").body().startswith(b"%PDF")
+    assert b"Unauthorized MQTT" in req.get(url+"/api/labels.csv").body()
+    assert not errors,errors
+    print("Search, explanation, isolation, restore, metrics, PDF and CSV OK")
+    p.set_viewport_size({"width":390,"height":844})
+    assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    print("Mobile width OK")
+    browser.close()
+
+def get(path,auth=False):
+    r=urllib.request.Request(path)
+    if auth:
+        value=base64.b64encode(("admin:"+os.environ["GRAFANA_PASSWORD"]).encode()).decode()
+        r.add_header("Authorization","Basic "+value)
+    return json.load(urllib.request.urlopen(r,timeout=6))
+
+assert get("http://prometheus:9090/api/v1/query?query=home_events")["data"]["result"]
+assert len(get("http://grafana:3000/api/dashboards/home",True)["dashboard"]["panels"])==3
+assert get("http://grafana:3000/api/datasources/proxy/uid/lab/api/v1/query?query=home_events",True)["data"]["result"]
+print("Grafana panels and Prometheus data OK")

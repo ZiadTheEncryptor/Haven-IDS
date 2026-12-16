@@ -1,0 +1,169 @@
+# Haven | Smart Home Intrusion Detection System
+
+TM471 research prototype. Three simulated devices publish labelled flow summaries through an internal MQTT broker. A separate scenario service emits bounded observations. There is no target input, external traffic generator or active vulnerability scanner.
+
+## Install on another computer
+
+Sign in to GitHub, open the private repository, choose **Code → Download ZIP** and extract it. Open a terminal in the extracted folder containing `compose.yaml`. You can also clone the repository with Git.
+
+Each new computer starts with a separate local database and new credentials. The original Discussion lab history, saved passwords, Brevo key and sensor readings stay on the original computer. Keep your original installation intact. Configure email delivery separately on a new installation if needed.
+
+## Run on Windows with Docker Desktop
+
+Use Linux containers, WSL2 integration with Ubuntu and at least 8 GB host RAM. Docker Compose v2 or later is required. Allow several GB for image builds. No host Python or Node installation is required.
+
+PowerShell from the delivered folder
+
+```powershell
+if (!(Test-Path .env)) { ./setup.ps1 }
+docker compose config -q
+docker compose build api
+docker compose up -d --wait
+docker compose ps
+```
+
+Equivalent commands in Ubuntu with Docker Desktop integration enabled
+
+```bash
+test -f .env || sh setup.sh
+docker compose config -q
+docker compose build api
+docker compose up -d --wait
+docker compose ps
+```
+
+The first build downloads Python, Debian packages including Suricata, Python dependencies and service images. Ubuntu setup uses openssl. The public training sample is included. The database and local certificate persist in the state volume.
+
+- Open [Haven](https://127.0.0.1:8443) in a browser. The local certificate is self-signed. Compare its SHA-256 fingerprint with the command below before accepting the warning for this local site.
+- Use `admin` with ADMIN_PASSWORD or `viewer` with VIEWER_PASSWORD from the local .env. The built-in viewer is read-only in a separate empty workspace. Only admin controls the Docker lab.
+- [Grafana](http://127.0.0.1:3000) uses admin and GRAFANA_PASSWORD on first launch. It uses HTTP on loopback. Grafana persists its own password after initialization.
+- Keep .env private. Never include it in your submission. The setup scripts create random credentials once. Avoid sharing screenshots of the file or expanded Compose configuration.
+
+```bash
+docker compose exec api python -c "import ssl,hashlib; print(hashlib.sha256(ssl.PEM_cert_to_DER_cert(open('/state/localhost.crt').read())).hexdigest())"
+```
+
+## Automatic startup on Windows
+
+Enable Docker Desktop at Windows sign-in on each new PC. After the first Compose startup the nine lab containers use `restart: always`. Docker starts them again when its engine restarts. The test browser stays off.
+
+On this Windows account, the Haven Dashboard shortcut opens Haven-Start.html in Edge at sign-in. It uses no command shell. The page opens the local dashboard when the browser can reach it. If certificate checks prevent a direct probe it waits 20 seconds after the local Grafana icon loads, or two minutes overall, then opens the dashboard. Browser certificate checks and manual login still apply. On a new PC, put a shortcut to Haven-Start.html in the Windows Startup folder. Keep the file in place.
+
+Use `docker compose down` to keep the lab off across restarts. This removes the containers and preserves the named volumes. Run `docker compose up -d --wait` once to restore automatic startup. A manual container stop lasts until the engine restarts. The dashboard is unavailable while the PC sleeps or Docker is closed.
+
+## Demonstration
+
+1. Allow four seconds for device heartbeats. Show the three cards, baseline rates, simulated findings, home risk and live chart.
+2. Run **DoS · camera**. A single labelled observation represents the incident. Review the newest High alert, Suricata result, ATT&CK reference, model probabilities and baseline deviation.
+3. Select **Explain alert**, then **Isolate**. Watch the camera timestamp stop while other devices continue. Reopen the alert and select **Restore**. Show the action log.
+4. Run **Unauthorized MQTT**. Block the lab IP. Normal telemetry continues while the fixture source is rejected for that device. Restore it before replaying.
+5. Search by device or technique, change severity, export PDF and Labels. Use Evaluation to compare methods and switch to CICIoT2023. Explain why the controlled fixtures favor the rules and why public results differ.
+6. Show the three Grafana panels. Use [the recorded demonstration](demo/walkthrough.webm) as a backup.
+
+## Architecture
+
+```text
+camera / light / plug / scenario -> Mosquitto -> FastAPI subscriber -> SQLite
+                                             -> offline Suricata signatures
+                                             -> Random Forest + XGBoost
+                                             -> per-device rate history
+FastAPI -> retained MQTT policy -> device and scenario publishers
+FastAPI -> authenticated HTTPS dashboard / PDF / CSV
+FastAPI -> optional Telegram and chat completions provider
+FastAPI metrics <- Prometheus <- Grafana
+```
+
+Only the API and Grafana have host bindings and a second bridge. The broker, devices, scenario publisher, Prometheus and browser tests use an internal network. MQTT is anonymous within this trusted lab. Do not expose the broker or attach unrelated containers. Only the API handles optional external integrations. Device addresses displayed are logical lab identities. Response changes simulated publishing and ingestion, leaving host networking untouched.
+
+## Configuration
+
+Choose **Create account** on the login page to create a private user workspace. Usernames are case-insensitive and use 3–30 English letters, digits, dots, hyphens or underscores. New passwords require at least eight characters, an uppercase A–Z and a punctuation mark or symbol. Self-registration never grants administrator access. Each signed-in user sees only their own SQLite workspace. Admin retains the original Docker lab. Open **Private lab** and choose Start Docker device or Import CSV. Docker devices publish independently of browser polling. Use web/template.csv with any of the 17 device keys in the selector. Each key has one history. Remove device deletes that history, including CSV rows, events, alerts and responses. Stop preserves it.
+
+Refreshing the page preserves sign-in. New tabs require login. Only a reload reuses the random selector from sessionStorage for the secure HttpOnly cookie. Sign out clears both. The server enforces a two-hour expiration. Local Docker simulations continue while signed out. Link Docker Hub optionally verifies a Docker ID with a read-only personal access token at https://hub.docker.com/v2/auth/token. Only the ID persists. Unlink clears that ID. Images and containers stay on the local Docker host. Use 2–32 packet sizes separated by semicolons, a rate above zero up to 5000 packets/s, and optional Normal or Suspicious labels. Limits are 500 rows and 200 KB. Imported records use local explanations only. Personal evaluations cover labelled records, including simulations. Registered accounts persist in SQLite as individual salts and scrypt hashes. The two built-in accounts still use .env.
+
+See [.env.example](.env.example). The four generated secrets are required. METRICS_KEY authorizes the Prometheus scrape. AUTO_ISOLATE defaults to false. Set it to true for automatic isolation on High alerts. Every other decision requires approval.
+
+For optional notifications set TELEGRAM_TOKEN and TELEGRAM_CHAT_ID for a bot and chat you control. Enabled notifications send severity, device name, title and technique for each alert. Delivery status is visible in Review. For optional AI explanations provide LLM_URL as a full HTTPS chat completions endpoint, LLM_MODEL and LLM_API_KEY. Only the alert category, severity and a short description go to the provider when requested. A labelled local summary is available offline. The assistant cannot trigger actions. Apply changes with `docker compose up -d --wait`.
+
+## Tests, shutdown and troubleshooting
+
+```bash
+docker compose exec api python -m unittest discover -s tests -v
+docker compose build browser
+docker compose run --rm --no-deps browser
+docker compose logs --tail 50 api broker scenario
+docker compose down
+```
+
+Run browser tests with active devices, default settings and external integrations disabled. They add labelled observations and action history to this lab. The test image includes Chromium, Playwright and FFmpeg. See [TESTING.md](TESTING.md) for results, exports and limits. Start again with `docker compose up -d --wait`. A normal shutdown preserves named volumes.
+
+- If Docker is unreachable, start Docker Desktop and verify `docker version` shows a Linux server. Enable Ubuntu under Resources → WSL Integration.
+- For a port conflict free 8443 or 3000, or change only the host port in compose.yaml. Use the corresponding URL.
+- If the dashboard is empty, check broker logs, wait for subscriptions and restore isolated devices from their alert. An active device without telemetry for 15 seconds appears offline.
+- A restart invalidates JWTs. Sign in again. After a source change rebuild api and run Compose up again. If a provider fails check the environment values and network access without printing secrets.
+- This prototype keeps local history until removed by the operator. Shut it down when the demonstration is finished to avoid continuous database growth.
+
+See [DEVELOPMENT_STATE.md](DEVELOPMENT_STATE.md) for implementation choices and [the evaluation export](demo/evaluation.json) for the detailed counts.
+
+
+## Personal Docker devices
+
+Start Docker device activates one instance of each supported type per account. New flow summaries arrive every four seconds even with the dashboard closed. Stop Docker device pauses that stream without deleting history.
+
+## Nearby Wi-Fi
+
+Run discovery/enable.ps1 once on Windows to compile the included helper and start it at sign-in. At sign-in and on Scan again, a local Windows helper browses Shelly, Home Assistant and MQTT services through DNS-SD on wireless interfaces. It also listens for announcements. The API reads the results through a read-only mount and writes a signal in a separate requests mount. Results expire after five minutes. Matching advertisements are hints, not proof of identity. Check the endpoint before sharing any device credentials. Unannounced, sleeping, isolated or proprietary devices may be absent. The list is shared by local operators on this machine. Connected readings and credentials remain private to the account. No firewall settings are changed.
+
+## Home Wi-Fi telemetry
+
+Choose a service under **Live IoT devices → Nearby on Wi-Fi**. The computer running Docker needs a route to the specified private IPv4 address. Haven does not scan the network, change devices, join a wireless network, provide camera video or collect Wi-Fi passwords. Pick a device or hub you own and can access. A device that only speaks a proprietary cloud protocol needs a compatible integration in your own Home Assistant installation or an MQTT gateway first. A Wi-Fi connection alone is insufficient.
+
+1. **Home Assistant**. Select your Home Assistant instance on port 8123. Paste a token for a dedicated account restricted to the intended devices. Load my devices requests the [states list](https://developers.home-assistant.io/docs/api/rest/) and displays supported entity IDs and names. Select an entity or type its ID, set the measurement if necessary, and click Connect Wi-Fi device. Add another entity for a separate reading. States are refreshed every five seconds. Automatic matching handles common numeric device classes, light brightness, fan percentage, climate current temperature, open/closed, locks, motion, wet/dry, camera activity and other basic binary states. Unsupported states or units need a compatible Home Assistant template sensor. Use the units shown in the selector. Climate temperature assumes Celsius unless the entity supplies a Fahrenheit attribute.
+2. **MQTT**. Select your broker and enter a read-only subscriber account and one exact state topic, e.g. home/livingroom/power. Ports are 8883 with TLS or 1883 without. Pick power for a plain numeric value in watts. Automatic mode accepts ON/OFF or JSON such as {"temperature":22.6,"humidity":50}. For nested payloads select the field path, e.g. ENERGY.Power, and the power metric. State, battery, occupancy, contact, water_leak and illuminance are supported for common gateway payloads. Retained messages are ignored to avoid presenting old data as live. The internal simulation broker is separate and should never be exposed.
+3. **Shelly**. For compatible Gen2+ switches and plugs select the device and switch channel, typically 0, and its device password if configured. The [Switch.GetStatus](https://shelly-api-docs.shelly.cloud/gen2/ComponentsAndServices/Switch/) adapter reads available relay state, power, voltage, current and energy. HTTP uses port 80 and HTTPS uses 443. This is a read-only status integration.
+
+Use TLS whenever supported. Certificates must match the supplied IP and be trusted by the API container. Plain HTTP and MQTT are unencrypted. Never send credentials over an untrusted network. Haven stores encrypted connection settings in the owner's database and the encryption key separately in the persistent Docker state volume. Protect access to the volume. Pause stops a subscription while retaining settings. Remove deletes its settings and saved readings. To correct a saved address or credential, remove and reconnect that source. No sensor credentials are included in exports.
+
+Wi-Fi readers continue while the browser is closed and resume with the API. The latest 60 readings per device are stored in the private workspace. The chart uses the first metric. A Live label indicates recent reception, not proof of a physical change. Slow publishers may show Last reading. If no data arrives, check that your PC can reach the hub, that the selected address, port, topic, token and TLS setting match its configuration and that the device publishes supported values. These measurements are separate from simulated IDS traffic and are not fed into the lab classifier.
+
+## Email recovery
+
+Brevo handles delivery. The administrator configures it once under Settings → Set up Brevo email delivery. Use an active sender from the Brevo account, a Brevo API key and the current Haven admin password. Haven checks the sender list over HTTPS and stores the configuration encrypted in the Docker state volume. Protect the Docker host and backups. Never paste an API key into chat. For details see https://developers.brevo.com/reference/get-senders.
+
+The sender is independent of every account email, including the administrator's. Under Settings → Account email or Verify email, enter an address and request a code. Enter the eight-digit code within ten minutes in the same signed-in tab. Existing and newly registered emails require activation before use for password resets. For a first activation more than ten minutes after sign-in, confirm the current Haven password. To change a verified address, confirm your Haven password, enter the code sent to the old address and verify the new address. The old address stays active until completion.
+
+Choose Forgot password? on the login screen. On the Haven PC use the emailed link. For email read on another device, copy the code into Haven on the PC. A code expires in 15 minutes. Requests within 60 seconds do not resend. Issuing a replacement invalidates the previous code. Resetting a password invalidates that account's previous browser sessions. Built-in admin and viewer passwords reset this way take precedence over the original environment defaults in the persistent database. Logging in still uses a username. Self-service recovery is unavailable until the sender and the account email are configured.
+
+## Forgot password in Settings
+
+Open Settings → Change password → Forgot password? and choose Send code. Haven sends a single-use code only to your saved address. Verify it in the requesting tab and save a new password within 15 minutes. Signing in again is required after success.
+
+If you do not have a verified address, Settings directs you to activate one before requesting a separate password reset code.
+
+## Account settings
+
+Open Settings beside Sign out to change your own password. Enter your current password, then enter the new password twice. Saving invalidates previous sessions and outstanding recovery codes. Sign in again with the new password. This works without email delivery. The sender configuration is visible only to the administrator.
+
+## Named workspaces
+
+Registered users and administrators can choose + New workspace and enter a unique name with up to 48 characters, including Arabic. The new workspace opens empty. Use the dropdown to switch between all private workspaces, including Personal workspace. Discussion lab retains its own admin button. Each tab keeps its own selection on reload. A fresh login opens Discussion lab for administrators. Other accounts open the original personal space or their oldest remaining space.
+
+Each named space has its own devices, imported data, Wi-Fi connections, Docker Hub link, alerts, actions, reports and evaluations. The nearby list still reflects the Wi-Fi network of the host PC. Connecting a device saves it only in the active space. Password and email settings apply to the account. The built-in viewer stays read-only.
+
+### Rename or delete a workspace
+
+Select any private workspace, including Personal workspace, then choose Rename to change its name without moving its devices or history. Delete opens a confirmation dialog showing the workspace name. Cancel leaves everything in place. Confirming permanently removes that workspace's stored data and stops its monitoring. It does not delete physical devices, external accounts or files previously downloaded. Haven switches to a remaining private workspace when available. After deleting the last private workspace, administrators return to Discussion lab and users can create a new space from their empty dashboard. Only Discussion lab is protected from renaming and deletion.
+
+## Admin workspaces
+
+A fresh admin login opens Discussion lab with its original Docker services and history. Select Personal workspace for private simulations, Docker Hub linking, imports, Wi-Fi devices and reports. A refresh retains this choice in the current tab. Both workspaces share the admin login and email. Personal device removal cannot delete the discussion lab's simulated devices. Background collection continues across workspace switches.
+
+
+## Dashboard navigation
+
+Use the three-line menu beside Haven to switch pages.
+
+- **Home** shows risk, observation totals, Wi-Fi connections and device inventory.
+- **Private lab** manages Docker devices, CSV imports. Switch from Discussion lab to a private workspace to add devices.
+- **Traffic & alerts** runs scenarios and compares the latest packet rate with the usual rate. Filtering the chart selects one device within the newest 60 readings. Alerts lists only items awaiting a response. Pages show five alerts, highest severity first and newest first on ties.
+- **Response log** shows up to five alerts per page, each with its latest response. History shows all changes to that alert, newest first. Filter by local response date, alert type and action. Sort newest or oldest first. Change response applies a new device state and preserves earlier actions. Restore returns the device to active policy. Controls apply to the lab, not a physical network firewall.

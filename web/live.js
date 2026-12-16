@@ -1,0 +1,186 @@
+const units={temperature:'°C',humidity:'%',battery:'%',power:'W',voltage:'V',pressure:'Pa',light:'lx',state:''}
+Object.assign(units,{energy:'kWh',current:'A',co2:'ppm',pm25:'µg/m³',pm10:'µg/m³',moisture:'%',brightness:'%',speed:'%',motion:'',door:'',leak:'',smoke:'',distance:'m',rssi:'dBm',gas:'ppm'})
+const sensorEl=id=>document.getElementById(id)
+Object.assign(units,{lock:'',camera:'',valve:'',presence:'',cleaning:''})
+function renderSensors(s){
+  sensorEl('physical').hidden=s.role==='viewer'
+  const cards=sensorEl('sensorCards')
+  cards.replaceChildren()
+  for(const sensor of s.sensors){
+    const card=document.createElement('div')
+    card.className='card'
+    const add=(tag,text)=>{
+      const el=document.createElement(tag)
+      el.textContent=text
+      card.append(el)
+      return el
+    }
+    const latest=sensor.history[0], streaming=latest && Date.now()/1000-latest.ts<15
+    add('b',sensor.name)
+    const wifi=sensor.enabled!==undefined
+    const status=wifi?(sensor.connection==='Receiving'?(streaming?'Live':'Last reading'):sensor.connection):(streaming?'Live':latest?'Last reading':'Waiting')
+    add('p',sensor.transport+' · '+status)
+    if(latest){
+      for(const [key,value] of Object.entries(latest.values)){
+        const binary={state:['Off','On'],motion:['Clear','Motion'],door:['Closed','Open'],leak:['Dry','Wet'],smoke:['Clear','Detected'],
+          lock:['Unlocked','Locked'],camera:['Idle','Active'],valve:['Closed','Open'],presence:['Away','Home'],cleaning:['Idle','Cleaning']}
+        add('div',key+'  '+(binary[key]?.[value]??Number(value.toFixed(3))+' '+units[key])).className='reading'
+      }
+      add('p',time(latest.ts))
+      const key=Object.keys(latest.values)[0]
+      const values=sensor.history.map(r=>r.values[key]).filter(Number.isFinite).reverse()
+      if(values.length>1){
+        const low=Math.min(...values),high=Math.max(...values)
+        const canvas=add('canvas','')
+        canvas.width=480;canvas.height=90
+        const ctx=canvas.getContext('2d')
+        ctx.strokeStyle='#56e6c2';ctx.lineWidth=3;ctx.beginPath()
+        values.forEach((v,i)=>ctx.lineTo(4+472*i/(values.length-1),high===low?45:84-78*(v-low)/(high-low)))
+        ctx.stroke()
+        add('p',key+' · '+low+' – '+high+' '+units[key]+' · '+values.length+' samples')
+      }
+    }
+    add('button',sensor.enabled?'Pause':'Resume').onclick=async()=>{
+      await api('wifi/'+sensor.id+'/'+(sensor.enabled?'pause':'resume'),{})
+      await refresh()
+    }
+    add('button','Remove').onclick=async()=>{
+      if(!confirm('Remove this sensor and its saved readings?'))return
+      await api('sensors/'+sensor.id+'/remove',{})
+      await refresh()
+    }
+    cards.append(card)
+  }
+}
+
+for(const [metric,unit] of Object.entries(units)){
+  sensorEl('wifiMetric').add(new Option(metric+(unit?' ('+unit+')':''),metric))
+}
+function clearEntities(){
+  sensorEl('entities').replaceChildren(new Option('Choose an entity',''))
+}
+let nearbySnapshot=''
+let hubRefresh=0
+async function refreshHubs(s){
+  const linked=s.sensors.some(x=>x.enabled&&x.transport==='Wi-Fi · Home Assistant')
+  const row=sensorEl('savedHub'),select=sensorEl('savedEntities')
+  if(!linked){row.hidden=true;hubRefresh=0;select.replaceChildren();return}
+  if(Date.now()<hubRefresh)return
+  hubRefresh=Date.now()+60000
+  const items=await api('wifi/saved')
+  if(state.name!==s.name)return
+  const selected=select.value
+  select.replaceChildren(...items.map(x=>new Option((x.name||x.id)+' ('+x.id+')',x.hub+'/'+x.id)))
+  if([...select.options].some(o=>o.value===selected))select.value=selected
+  row.hidden=!items.length
+}
+sensorEl('linkSaved').onclick=async()=>{
+  const [uid,entity]=sensorEl('savedEntities').value.split('/')
+  await api('wifi/saved/'+uid+'/link?target='+encodeURIComponent(entity),{})
+  await refresh()
+  toast('Device linked')
+}
+async function scanNearby(){
+  const button=sensorEl('scan')
+  button.disabled=true
+  button.textContent='Scanning…'
+  hubRefresh=0
+  try{
+    await api('wifi/scan',{})
+    await new Promise(resolve=>setTimeout(resolve,8000))
+    nearbySnapshot=''
+    if(state && sensorEl('login').hidden)await refresh()
+  }catch(error){toast(error.message)}
+  finally{button.disabled=false;button.textContent='Scan again'}
+}
+sensorEl('scan').onclick=scanNearby
+sensorEl('cancelPair').onclick=()=>{wifiMode();sensorEl('wifiPanel').hidden=true}
+function updateNearby(s){
+  refreshHubs(s)
+  const snapshot=JSON.stringify(s.nearby)
+  if(snapshot===nearbySnapshot)return
+  nearbySnapshot=snapshot
+  const list=sensorEl('nearList')
+  list.replaceChildren()
+  sensorEl('nearStatus').textContent=s.nearby===null?'Wi-Fi helper unavailable. Check Windows startup.':
+    s.nearby.length?'Choose your device to link it.':
+    'Listening for compatible announcements. No devices announced yet.'
+  for(const device of s.nearby||[]){
+    const button=document.createElement('button')
+    button.textContent=device.mode+' · '+device.host
+    button.onclick=()=>{
+      sensorEl('wifiMode').value=device.mode
+      wifiMode()
+      sensorEl('wifiHost').value=device.host
+      sensorEl('wifiName').value=device.mode+' '+device.host.split('.').at(-1)
+      sensorEl('wifiPanel').hidden=false
+      sensorEl('pairTitle').textContent='Link '+button.textContent
+      sensorEl('wifiStatus').textContent=device.mode==='Home Assistant'?'Enter a token and load your devices.':
+        device.mode==='MQTT'?'Enter your exact state topic.':'Confirm the switch channel and connect.'
+      sensorEl('wifiPanel').scrollIntoView({block:'nearest'})
+    }
+    list.append(button)
+  }
+}
+function wifiHint(){
+  const mode=sensorEl('wifiMode').value,tls=sensorEl('wifiTls').checked
+  const port=mode==='MQTT'?(tls?8883:1883):mode==='Shelly'?(tls?443:80):8123
+  sensorEl('wifiHint').textContent='Port '+port+' · '+(tls?'The certificate must be trusted and match the IP.':'Unencrypted connection. Use only on a trusted private network. Credentials may be exposed.')
+}
+function wifiMode(){
+  const mode=sensorEl('wifiMode').value,ha=mode==='Home Assistant',mqtt=mode==='MQTT'
+  sensorEl('wifiUserLabel').hidden=sensorEl('fieldLabel').hidden=!mqtt
+  sensorEl('haRow').hidden=!ha
+  sensorEl('metricLabel').hidden=!ha&&!mqtt
+  sensorEl('hostHint').textContent=ha?'Home Assistant IP':mqtt?'MQTT broker IP':'Shelly device IP'
+  sensorEl('secretHint').textContent=ha?'Home Assistant access token':'Password (optional)'
+  sensorEl('targetHint').textContent=ha?'Entity ID':mqtt?'Exact MQTT state topic':'Switch channel (0–3)'
+  sensorEl('wifiTarget').placeholder=ha?'sensor.bedroom_temperature':mqtt?'home/livingroom/status':'0'
+  for(const key of ['wifiSecret','wifiUser','wifiField','wifiTarget','wifiHost','wifiName'])sensorEl(key).value=''
+  if(mode==='Shelly')sensorEl('wifiTarget').value='0'
+  sensorEl('wifiMetric').value='auto'
+  sensorEl('wifiTls').checked=mode!=='Shelly'
+  sensorEl('wifiStatus').textContent=''
+  clearEntities()
+  wifiHint()
+}
+function settings(){
+  const field=id=>sensorEl('wifi'+id).value.trim()
+  return {name:field('Name'),mode:field('Mode'),host:field('Host'),target:field('Target'),
+          username:field('User'),secret:sensorEl('wifiSecret').value,metric:field('Metric'),
+          field:field('Field'),tls:sensorEl('wifiTls').checked}
+}
+sensorEl('wifiMode').onchange=wifiMode
+sensorEl('wifiTls').onchange=wifiHint
+sensorEl('wifiHost').oninput=()=>{clearEntities();sensorEl('wifiSecret').value=''}
+sensorEl('wifiSecret').oninput=clearEntities
+sensorEl('entities').onchange=e=>{
+  sensorEl('wifiTarget').value=e.target.value
+  if(e.target.value)sensorEl('wifiName').value=e.target.selectedOptions[0].dataset.display.slice(0,48)
+}
+async function wifiAction(button,listing){
+  const status=sensorEl('wifiStatus')
+  button.disabled=true
+  status.textContent='Connecting…'
+  try{
+    const data=settings()
+    const result=await api(listing?'wifi/list':'wifi',data)
+    if(listing){
+      clearEntities()
+      for(const item of result){
+        const option=new Option(item.name+' ('+item.id+')',item.id)
+        option.dataset.display=item.name||item.id
+        sensorEl('entities').add(option)
+      }
+      status.textContent=result.length+' entities found'
+    }else{
+      wifiMode()
+      sensorEl('wifiPanel').hidden=true;toast('Device saved')
+      await refresh()
+    }
+  }catch(e){status.textContent=e.message.includes('object Object')?'Check the settings and field lengths.':e.message}
+  finally{button.disabled=false}
+}
+sensorEl('loadEntities').onclick=e=>wifiAction(e.target,true)
+sensorEl('wifiLink').onclick=e=>wifiAction(e.target,false)
+wifiMode()

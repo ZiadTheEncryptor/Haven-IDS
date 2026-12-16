@@ -1,0 +1,6 @@
+*
+!app/
+!web/
+!tests/
+!data/
+!requirements.txt

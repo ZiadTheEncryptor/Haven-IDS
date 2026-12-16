@@ -1,0 +1,253 @@
+<!doctype html>
+
+<html lang="en"><head><meta charset="utf-8"><title>Haven • Smart Home IDS</title>
+
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" type="image/svg+xml" sizes="any" href="/haven.svg">
+
+<link rel="stylesheet" href="/style.css"><script defer src="/live.js"></script><script defer src="/app.js"></script></head>
+
+<body>
+
+<header><div id="navBox" hidden>
+<button id="menuToggle" type="button" aria-label="Dashboard navigation" aria-expanded="false" aria-controls="pages"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M3 5h18M3 12h18M3 19h18"/></svg></button>
+<nav hidden id="pages" aria-label="Dashboard">
+<a href="#home">Home</a><a href="#lab">Private lab</a><a href="#traffic">Traffic &amp; alerts</a><a href="#responses">Response log</a>
+</nav></div><strong><svg width="30" height="32" viewBox="0 0 32 34"><path d="M3 12L16 2L29 12V19Q29 26 16 32Q3 26 3 19Z M10 20L14 24L23 14" stroke="currentColor" stroke-width="2.5" fill="none"/></svg>Haven</strong><span>Smart Home IDS</span><i></i><span id="identity"></span><button hidden id="settings" aria-haspopup="dialog" aria-controls="emailSettings">Settings</button><button hidden id="logout">Sign out</button></header>
+
+<form id="login"><h1 id="heading">Welcome to Haven</h1><p id="intro">Sign in to monitor your smart home.</p>
+
+<label>Username<input required maxlength="30" id="name" autocomplete="username"></label>
+
+<p hidden id="nameHelp">3–30 English letters, numbers, dots, hyphens or underscores.</p>
+
+<label hidden id="emailLabel">Email<input id="email" disabled type="email" required maxlength="254" autocomplete="email"></label>
+<label>Password<input required maxlength="256" type="password" id="password" autocomplete="current-password"></label>
+
+<div hidden id="signupFields">
+
+<p id="rules">Use at least 8 characters, one uppercase letter (A–Z) and one special character such as @, # or !.</p>
+
+<label>Confirm password<input disabled required maxlength="256" type="password" id="confirm" autocomplete="new-password"></label>
+
+</div>
+
+<label class="reveal"><input type="checkbox" id="showPassword" aria-controls="password confirm"> Show password</label>
+<p hidden id="capsWarning" role="status">Caps Lock is on.</p>
+<p id="authError" class="High" role="alert"></p>
+
+<button class="primary" id="submitAuth">Sign in →</button>
+
+<button type="button" id="forgot">Forgot password?</button>
+<button type="button" id="switchAuth">Create account</button></form>
+
+<form id="recovery" hidden>
+<small>HAVEN · ACCOUNT RECOVERY</small>
+<h1 id="resetTitle">Forgot password?</h1>
+<p id="resetIntro">Enter the email address linked to your account.</p>
+<label id="requestLabel">Email<input type="email" id="requestEmail" maxlength="254" autocomplete="email" required></label>
+<fieldset id="resetFields" hidden disabled>
+<label>Recovery code<input id="code" required autocomplete="one-time-code" maxlength="64" spellcheck="false"></label>
+<label>New password<input type="password" id="newPassword" required minlength="8" maxlength="256" autocomplete="new-password"></label>
+<p>Use at least 8 characters, one uppercase letter and one special character.</p>
+<label>Confirm new password<input type="password" id="newConfirm" autocomplete="new-password" required maxlength="256"></label>
+<label class="reveal"><input type="checkbox" id="showNew"> Show password</label>
+<p id="resetCaps" hidden>Caps Lock is on.</p>
+</fieldset>
+<p class="High" role="alert" id="resetError"></p>
+<button class="primary" id="resetSubmit">Send reset email</button>
+<button type="button" id="changeStep">I have a code</button>
+<button type="button" id="backLogin">Back to sign in</button>
+</form>
+
+<main hidden id="main">
+<section id="adminSpaces" hidden aria-label="Workspaces">
+<button id="discussionLab" aria-pressed="true">Discussion lab</button>
+<select id="spaceList" aria-label="Private workspaces" hidden></select>
+<button hidden id="renameSpace">Rename</button>
+<button hidden id="deleteSpace">Delete</button>
+<button id="newSpace" class="primary">+ New workspace</button>
+<span id="spaceHint"></span>
+</section>
+
+<section><div><small id="connection"></small><h1 id="overview" dir="auto">Home overview</h1></div><i></i>
+
+<a href="/api/report.pdf" target="_blank">PDF report ↓</a><a href="/api/labels.csv">Labels ↓</a>
+
+<button id="evaluate">Evaluation</button></section>
+
+<dialog aria-describedby="spaceDescription" id="spaceDialog" aria-labelledby="newSpaceTitle">
+<form id="spaceForm">
+<h2 id="newSpaceTitle">New workspace</h2>
+<p id="spaceDescription">Start with an empty workspace. You can switch back at any time.</p>
+<label id="spaceNameLabel">Workspace name<input id="spaceName" dir="auto" placeholder="Home or Work" maxlength="48" required autocomplete="off"></label>
+<p role="alert" class="High" id="spaceError"></p>
+<button class="primary" id="createSpace">Create workspace</button>
+<button type="button" id="cancelSpace">Cancel</button>
+</form></dialog>
+<dialog id="emailSettings" aria-labelledby="settingsTitle">
+<div class="row"><h2 id="settingsTitle">Settings</h2><i></i><button id="closeSettings">Close ×</button></div>
+<p id="settingsStatus" role="status"></p>
+<details id="passwordDetails" name="account">
+<summary>Change password</summary>
+<form id="changePassword">
+<div id="normalPassword">
+<label>Current password<input type="password" id="currentPass" autocomplete="current-password" required maxlength="256"></label>
+<button type="button" id="settingsForgot">Forgot password?</button>
+</div>
+<div hidden id="settingsReset">
+<p id="forgotHint" role="status"></p>
+<label hidden id="settingsCodeRow">Email code<input id="settingsCode" autocomplete="one-time-code" required disabled maxlength="32" spellcheck="false"></label>
+</div>
+<div id="passwordPair">
+<label>New password<input type="password" id="changedPass" autocomplete="new-password" required minlength="8" maxlength="256"></label>
+<p>Use at least 8 characters, one uppercase letter and one special character.</p>
+<label>Confirm new password<input type="password" id="repeatPass" autocomplete="new-password" required maxlength="256"></label>
+<label class="reveal"><input type="checkbox" id="revealChange"> Show passwords</label>
+<p id="changeCaps" hidden>Caps Lock is on.</p>
+<p>Changing your password signs you out of all tabs.</p>
+</div>
+<button class="primary" id="passwordSubmit">Save new password</button><p class="High" id="changeError" role="alert"></p>
+<button type="button" hidden id="forgotRestart">Request another code</button>
+<button type="button" hidden id="forgotBack">Back to change password</button>
+</form></details>
+<details name="account" id="addressDetails">
+<summary id="addressTitle">Account email</summary>
+<form id="bindEmail">
+<p id="linkedNotice"></p>
+<p id="emailHint"></p>
+<label id="passwordRow">Current Haven password<input type="password" id="bindSecret" autocomplete="current-password" required maxlength="256"></label>
+<label id="codeRow" hidden>Verification code<input id="changeCode" autocomplete="one-time-code" maxlength="32" required disabled spellcheck="false"></label>
+<label id="emailRow" hidden><span id="emailCaption">New email</span><input type="email" id="bindAddress" autocomplete="email" maxlength="254" required disabled></label>
+<button class="primary" id="saveEmail">Save email</button>
+<button type="button" id="restartEmail" hidden>Start over</button>
+<p role="alert" class="High" id="emailError"></p>
+</form></details>
+<details name="account" id="delivery" hidden>
+<summary id="deliveryTitle">Brevo · Email delivery</summary>
+<form id="deliveryForm">
+<p>One-time site setup. Use a sender verified by Brevo and a Brevo API key. This service sends codes to all accounts.</p>
+<section><a href="https://app.brevo.com/" target="_blank" rel="noreferrer">Open Brevo ↗</a></section>
+<label>Verified sender<input id="mailSender" type="email" required maxlength="254" autocomplete="off"></label>
+<label>Brevo API key<input id="mailKey" type="password" required maxlength="512" autocomplete="off"></label>
+<label>Haven admin password<input id="mailConfirm" type="password" required maxlength="256" autocomplete="current-password"></label>
+<button class="primary">Verify and save</button><p role="alert" class="High"></p>
+</form></details>
+</dialog>
+<button id="verifyBanner" hidden>Verify your email to enable password resets →</button>
+
+<div data-page="home"><div class="grid" id="kpis"></div>
+
+<section><h2>Device inventory</h2></section>
+
+<article hidden id="physical">
+
+<h2>Live IoT devices</h2>
+
+<p>Connect a device on your home Wi-Fi. Haven reads measurements in the background while Docker is running.</p>
+
+<div id="discovery"><section><h3>Nearby on Wi-Fi</h3><button id="scan">Scan again</button></section><p id="nearStatus">Waiting for device announcements…</p><section id="nearList"></section></div>
+
+<section hidden id="savedHub"><select id="savedEntities" aria-label="Devices from your linked hubs"></select><button id="linkSaved">Link selected device</button></section>
+
+<div hidden id="wifiPanel">
+<section><h3 id="pairTitle"></h3><button id="cancelPair">Cancel</button></section>
+<p>Verify the device belongs to you before entering credentials.</p>
+<div class="wifiGrid">
+
+<label hidden>Connection<select id="wifiMode"><option>Home Assistant</option><option>MQTT</option><option>Shelly</option></select></label>
+
+<label hidden><span id="hostHint">Home Assistant IP</span><input id="wifiHost" placeholder="192.168.1.20" autocomplete="off"></label>
+
+<label id="wifiUserLabel" hidden>MQTT username<input id="wifiUser" autocomplete="off"></label>
+
+<label><span id="secretHint">Home Assistant access token</span><input type="password" id="wifiSecret" autocomplete="new-password"></label>
+
+</div>
+
+<label id="tlsRow"><input type="checkbox" id="wifiTls" checked> Use TLS</label>
+
+<p id="wifiHint"></p>
+
+<section id="haRow"><button id="loadEntities">Load my devices</button><select id="entities" aria-label="Home Assistant device"><option value="">Choose an entity</option></select></section>
+
+<div class="wifiGrid">
+
+<label id="targetLabel"><span id="targetHint">Entity ID</span><input id="wifiTarget" placeholder="sensor.bedroom_temperature"></label>
+
+<label hidden id="fieldLabel">JSON field (optional)<input id="wifiField" placeholder="e.g. ENERGY.Power"></label>
+
+<label id="metricLabel">Measurement<select id="wifiMetric"><option value="auto">Automatic</option></select></label>
+
+<label>Display name<input id="wifiName" maxlength="48" placeholder="Living room"></label>
+
+</div>
+
+<section><button class="primary" id="wifiLink">Connect Wi-Fi device</button><span role="status" id="wifiStatus"></span></section>
+
+</div>
+
+<div id="sensorCards" class="grid"></div>
+
+</article>
+
+<div class="grid" id="devices"></div></div>
+<div data-page="lab" hidden>
+<p id="labHint">Select a private workspace above to add Docker devices or import data.</p>
+<article hidden id="personal">
+
+<section><h2 id="spaceHeading" dir="auto">Your private workspace</h2><i></i><span id="dockerIdentity"></span><button id="dockerLink">Link Docker Hub</button></section>
+<form hidden id="dockerForm">
+<p>Verify your Docker ID once. Only the ID is saved. Simulations run on local Docker with or without a linked account.</p>
+<section><label>Docker ID<input id="dockerName" required maxlength="30" autocomplete="off"></label>
+<label>Read-only personal access token<input id="dockerToken" required type="password" maxlength="256" autocomplete="off"></label>
+<button class="primary" id="verifyDocker">Verify and link</button>
+<a href="https://app.docker.com/settings/personal-access-tokens" target="_blank" rel="noreferrer">Create token ↗</a></section>
+<p id="dockerError" role="status"></p></form>
+
+<p>Add a virtual device for live simulation, or import your own traffic summaries. Each device type has one history.</p>
+
+<section><select id="kind" aria-label="Virtual device"><option value="camera">Camera</option><option value="light">Light</option><option value="plug">Plug</option></select>
+
+<button id="addDevice" class="primary">Start Docker device</button></section>
+
+<section><a href="/template.csv" download>CSV template ↓</a><input type="file" accept=".csv" id="dataset" aria-label="CSV dataset"><button id="importData">Import CSV</button></section>
+
+<p>Up to 500 rows per file. Use the device key shown in the list. Separate packet sizes with semicolons. Labels are optional.</p>
+
+</article>
+
+
+
+
+
+<section><h2>Lab devices</h2><i></i><a href="#traffic">View traffic &amp; alerts →</a></section>
+<div class="grid" id="labDevices"></div></div>
+<div data-page="traffic" hidden>
+<section id="simulate"><b>Simulation</b><select id="case" aria-label="Scenario"></select><button class="primary" id="run">Run scenario</button></section>
+<div id="scenarioResult" role="status" hidden><b id="scenarioText"></b><button id="scenarioReview" hidden>Review alert</button></div>
+<article><section><h2>Traffic rate</h2><i></i><select id="trafficDevice" aria-label="Traffic by device"></select></section>
+<p>Higher lines mean more packets per second. <b class="High">◆ Alert</b> · Dashed line = usual rate for a selected device.</p>
+<div id="legend"></div><div id="chartWrap"><canvas id="plot" aria-label="Packet rates from oldest to newest"></canvas></div>
+<div id="feed"></div></article>
+<section><h2>Alerts</h2><i></i><input placeholder="Search device, alert or ID" id="q" maxlength="100"><select id="level" aria-label="Severity"><option value="">All severities</option><option>High</option><option>Medium</option><option>Low</option></select></section>
+
+<p id="priority"></p><article id="alerts"></article><nav class="pager" aria-label="Alert pages" id="alertPages"></nav></div>
+<div data-page="responses" hidden><h2>Response log</h2>
+<p>One row per alert. Filters apply to the latest response. Open History to see earlier changes.</p>
+<section id="logFilters">
+<label>From<input type="date" id="logFrom"></label>
+<label>Through<input type="date" id="logTo"></label>
+<label>Alert type<select id="logType"><option value="">All types</option></select></label>
+<label>Response<select id="logAction"><option value="">All responses</option><option value="blocked">Blocked</option><option value="isolated">Isolated</option><option value="active">Restored</option></select></label>
+<label>Sort by<select id="logSort"><option value="new">Newest first</option><option value="old">Oldest first</option></select></label>
+<button id="logClear">Reset</button></section><p id="logCount" role="status"></p>
+<article id="actions"></article><nav class="pager" aria-label="Response pages" id="responsePages"></nav></div>
+<footer>Haven / Smart Home IDS · Risk scores use lab traffic and imported flows only</footer>
+
+</main>
+
+<dialog id="modal"><button id="close">Close ×</button><div id="details"></div></dialog><div hidden id="toast" role="status"></div>
+
+</body></html>
+
