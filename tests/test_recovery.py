@@ -22,7 +22,7 @@ class RecoveryTests(unittest.TestCase):
         smtp=patch.object(recovery,"deliver")
         self.smtp=smtp.start()
         self.addCleanup(smtp.stop)
-        recovery.configure(self.store,self.cipher,"sender@gmail.com","a"*16)
+        recovery.configure(self.store,self.cipher,"sender@example.com","a"*16)
         self.smtp.reset_mock()
 
     def activate(self,name,email):

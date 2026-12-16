@@ -21,3 +21,8 @@ discovery/HavenNearby.exe
 .haven-slides/
 AGENTS.md
 state/
+
+/demo/
+*.havenbackup
+*.bak
+/private-tools/

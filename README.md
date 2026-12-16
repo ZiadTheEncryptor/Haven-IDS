@@ -1,10 +1,59 @@
-# Haven | Smart Home Intrusion Detection System
+# Haven · Smart Home Intrusion Detection
 
-TM471 research prototype. Three simulated devices publish labelled flow summaries through an internal MQTT broker. A separate scenario service emits bounded observations. There is no target input, external traffic generator or active vulnerability scanner.
+**A local security lab for exploring how smart devices behave, why an alert fires and what happens after a response.**
+
+[Watch the walkthrough · Arabic captions](showcase/walkthrough.webm) · [Install Haven](#install-on-another-computer) · [Evaluation](TESTING.md) · [Engineering notes](DEVELOPMENT_STATE.md)
+
+![Haven traffic view showing a simulated camera rate spike and its alert](showcase/traffic.png)
+
+## Follow one incident
+
+1. **Observe** the camera, light and plug publishing flow summaries over MQTT.
+2. **Simulate** a camera traffic spike in *Traffic & alerts*. Haven adds a labelled observation inside the lab.
+3. **Investigate** the alert using the matched rule, device baseline and model scores.
+4. **Respond** by isolating the simulated camera. Open *Response log → Change response* to restore it. History keeps the earlier decision.
+
+![Alert review in a disposable demonstration account](showcase/alert-preview.png)
+
+## How it works
+
+```mermaid
+flowchart LR
+  D[Docker devices] --> M[Mosquitto]
+  S[Scenario fixtures] --> M
+  M --> A[FastAPI]
+  A --> R[Offline Suricata rules]
+  A --> B[Device baseline]
+  A --> P[Random Forest and XGBoost]
+  R --> H[Hybrid decision]
+  B --> H
+  P --> H
+  H --> Q[(SQLite)]
+  Q --> U[Haven dashboard]
+  U -->|Lab response| A
+  A -->|Device policy| M
+  A --> O[Prometheus and Grafana]
+```
+
+Each account can organize devices in separate workspaces. Compatible Wi-Fi devices supply live readings through MQTT, Shelly or Home Assistant. These readings appear separately from the classifier inputs. Response controls affect simulated devices only.
+
+## What the tests showed
+
+Across **144 controlled lab observations**, the hybrid detector flagged all 96 simulated incidents and 3 of the 48 normal observations. The signature rules alone performed better on these deliberately constructed cases.
+
+| Lab detector | Precision | Recall | F1 | False positive rate |
+| --- | ---: | ---: | ---: | ---: |
+| Signatures | 100% | 100% | 100% | 0% |
+| Behavioral baseline | 95.24% | 62.50% | 75.47% | 6.25% |
+| Hybrid | 96.97% | 100% | 98.46% | 6.25% |
+
+These results describe the fixtures only. See [test methodology and limitations](TESTING.md) for the separate public-data evaluation and the impact of class imbalance.
+
+**Dataset credit** · The ten-feature sample in `data/cic.csv` comes from the Canadian Institute for Cybersecurity, University of New Brunswick, [CICIoT2023](https://www.unb.ca/cic/datasets/iotdataset-2023.html). See Neto et al., [CICIoT2023: A Real-Time Dataset and Benchmark for Large-Scale Attacks in IoT Environment](https://doi.org/10.3390/s23135941), Sensors (2023).
 
 ## Install on another computer
 
-Sign in to GitHub, open the private repository, choose **Code → Download ZIP** and extract it. Open a terminal in the extracted folder containing `compose.yaml`. You can also clone the repository with Git.
+Open the repository on GitHub, choose **Code → Download ZIP** and extract it. Open a terminal in the extracted folder containing `compose.yaml`. You can also clone the repository with Git.
 
 Each new computer starts with a separate local database and new credentials. The original Discussion lab history, saved passwords, Brevo key and sensor readings stay on the original computer. Keep your original installation intact. Configure email delivery separately on a new installation if needed.
 
@@ -47,7 +96,7 @@ docker compose exec api python -c "import ssl,hashlib; print(hashlib.sha256(ssl.
 
 Enable Docker Desktop at Windows sign-in on each new PC. After the first Compose startup the nine lab containers use `restart: always`. Docker starts them again when its engine restarts. The test browser stays off.
 
-On this Windows account, the Haven Dashboard shortcut opens Haven-Start.html in Edge at sign-in. It uses no command shell. The page opens the local dashboard when the browser can reach it. If certificate checks prevent a direct probe it waits 20 seconds after the local Grafana icon loads, or two minutes overall, then opens the dashboard. Browser certificate checks and manual login still apply. On a new PC, put a shortcut to Haven-Start.html in the Windows Startup folder. Keep the file in place.
+A Windows Startup shortcut can open Haven-Start.html in the browser at sign-in. It uses no command shell. The page opens the local dashboard when the browser can reach it. If certificate checks prevent a direct probe it waits 20 seconds after the local Grafana icon loads, or two minutes overall, then opens the dashboard. Browser certificate checks and manual login still apply. On a new PC, put a shortcut to Haven-Start.html in the Windows Startup folder. Keep the file in place.
 
 Use `docker compose down` to keep the lab off across restarts. This removes the containers and preserves the named volumes. Run `docker compose up -d --wait` once to restore automatic startup. A manual container stop lasts until the engine restarts. The dashboard is unavailable while the PC sleeps or Docker is closed.
 
@@ -55,10 +104,10 @@ Use `docker compose down` to keep the lab off across restarts. This removes the 
 
 1. Allow four seconds for device heartbeats. Show the three cards, baseline rates, simulated findings, home risk and live chart.
 2. Run **DoS · camera**. A single labelled observation represents the incident. Review the newest High alert, Suricata result, ATT&CK reference, model probabilities and baseline deviation.
-3. Select **Explain alert**, then **Isolate**. Watch the camera timestamp stop while other devices continue. Reopen the alert and select **Restore**. Show the action log.
+3. Select **Explain alert**, then **Isolate**. Watch the camera timestamp stop while other devices continue. Open **Response log → Change response → Restore**. Show the action log.
 4. Run **Unauthorized MQTT**. Block the lab IP. Normal telemetry continues while the fixture source is rejected for that device. Restore it before replaying.
 5. Search by device or technique, change severity, export PDF and Labels. Use Evaluation to compare methods and switch to CICIoT2023. Explain why the controlled fixtures favor the rules and why public results differ.
-6. Show the three Grafana panels. Use [the recorded demonstration](demo/walkthrough.webm) as a backup.
+6. Show the three Grafana panels. Use [the recorded demonstration](showcase/walkthrough.webm) as a backup.
 
 ## Architecture
 
@@ -103,7 +152,7 @@ Run browser tests with active devices, default settings and external integration
 - A restart invalidates JWTs. Sign in again. After a source change rebuild api and run Compose up again. If a provider fails check the environment values and network access without printing secrets.
 - This prototype keeps local history until removed by the operator. Shut it down when the demonstration is finished to avoid continuous database growth.
 
-See [DEVELOPMENT_STATE.md](DEVELOPMENT_STATE.md) for implementation choices and [the evaluation export](demo/evaluation.json) for the detailed counts.
+See [DEVELOPMENT_STATE.md](DEVELOPMENT_STATE.md) for implementation choices and [the evaluation export](showcase/evaluation.json) for the detailed counts.
 
 
 ## Personal Docker devices

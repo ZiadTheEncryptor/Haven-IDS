@@ -61,7 +61,7 @@ Drop nulls and exact duplicates, split 75/25 with binary stratification and seed
 | RF |5474|34|108|39|99.38%|99.29%|99.34%|23.94%|
 | XGBoost |5383|2|140|130|99.96%|97.64%|98.79%|1.41%|
 
-See [evaluation.json](demo/evaluation.json) for all class and scenario counts. The public RF false positive rate illustrates why a high aggregate F1 can be misleading.
+See [evaluation.json](showcase/evaluation.json) for all class and scenario counts. The public RF false positive rate illustrates why a high aggregate F1 can be misleading.
 
 ## Private workspaces
 
