@@ -1,5 +1,11 @@
 name: homeids
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: ["/tmp:rw,noexec,nosuid,nodev,size=96m,mode=1777"]
 x-simulator: &sim
+  <<: *hardening
   restart: always
   image: homeids:local
   command: python -m app.lab
@@ -8,11 +14,25 @@ x-simulator: &sim
 services:
   broker:
     restart: always
-    image: eclipse-mosquitto:2
+    image: homeids-broker:secure
+    build: {context: ., dockerfile: Services.Dockerfile, target: broker}
+    <<: *hardening
+    user: "1883:1883"
+    environment:
+      MQTT_PASSWORD: ${MQTT_PASSWORD:?Generate a dedicated MQTT password}
+    entrypoint: ["/bin/sh","-ec"]
+    command:
+      - |
+        umask 077
+        printf 'haven:%s\n' "$$MQTT_PASSWORD" > /tmp/haven.passwd
+        unset MQTT_PASSWORD
+        mosquitto_passwd -U /tmp/haven.passwd
+        exec mosquitto -c /mosquitto/config/mosquitto.conf
     volumes: ["./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro"]
     networks: [lab]
   api:
     restart: always
+    <<: *hardening
     build: .
     image: homeids:local
     depends_on: [broker]
@@ -20,6 +40,7 @@ services:
     networks: [lab, front]
     volumes: ["state:/state","./.nearby:/nearby:ro","./.nearby/requests:/requests"]
     environment:
+      MQTT_PASSWORD: ${MQTT_PASSWORD:?Generate a dedicated MQTT password}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Run setup first}
       VIEWER_PASSWORD: ${VIEWER_PASSWORD:?Run setup first}
       METRICS_KEY: ${METRICS_KEY:?Run setup first}
@@ -36,22 +57,23 @@ services:
       retries: 8
   camera:
     <<: *sim
-    environment: {ROLE: camera}
+    environment: {MQTT_PASSWORD: "${MQTT_PASSWORD:?Generate a dedicated MQTT password}", ROLE: camera}
   light:
     <<: *sim
-    environment: {ROLE: light}
+    environment: {MQTT_PASSWORD: "${MQTT_PASSWORD:?Generate a dedicated MQTT password}", ROLE: light}
   plug:
     <<: *sim
-    environment: {ROLE: plug}
+    environment: {MQTT_PASSWORD: "${MQTT_PASSWORD:?Generate a dedicated MQTT password}", ROLE: plug}
   scenario:
     <<: *sim
-    environment: {ROLE: scenario}
+    environment: {MQTT_PASSWORD: "${MQTT_PASSWORD:?Generate a dedicated MQTT password}", ROLE: scenario}
   personal:
     <<: *sim
-    environment: {ROLE: personal}
+    environment: {MQTT_PASSWORD: "${MQTT_PASSWORD:?Generate a dedicated MQTT password}", ROLE: personal}
   prometheus:
     restart: always
-    image: prom/prometheus:v3.5.0
+    <<: *hardening
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     networks: [lab]
     environment:
       METRICS_KEY: ${METRICS_KEY}
@@ -63,11 +85,15 @@ services:
     volumes: ["./prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
   grafana:
     restart: always
-    image: grafana/grafana:12.3.1
+    <<: *hardening
+    image: homeids-grafana:secure
+    build: {context: ., dockerfile: Services.Dockerfile, target: grafana}
     ports: ["127.0.0.1:3000:3000"]
     networks: [lab,front]
     environment:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Run setup first}
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_SECURITY_COOKIE_SAMESITE: strict
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/home.json
       GF_ANALYTICS_REPORTING_ENABLED: "false"

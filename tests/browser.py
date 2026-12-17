@@ -93,6 +93,10 @@ def get(path,auth=False):
     return json.load(urllib.request.urlopen(r,timeout=6))
 
 assert get("http://prometheus:9090/api/v1/query?query=home_events")["data"]["result"]
-assert len(get("http://grafana:3000/api/dashboards/home",True)["dashboard"]["panels"])==3
+home=get("http://grafana:3000/api/dashboards/home",True)
+if "redirectUri" in home:
+    assert home["redirectUri"].startswith("/d/default-home-dashboard/")
+    home=get("http://grafana:3000/api/dashboards/uid/default-home-dashboard",True)
+assert len(home["dashboard"]["panels"])==3
 assert get("http://grafana:3000/api/datasources/proxy/uid/lab/api/v1/query?query=home_events",True)["data"]["result"]
 print("Grafana panels and Prometheus data OK")

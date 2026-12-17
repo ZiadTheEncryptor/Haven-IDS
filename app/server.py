@@ -99,6 +99,7 @@ async def protect(request: Request, call_next):
         return Response(status_code=403)
     response = await call_next(request)
     response.headers.update({"Cache-Control":"no-store","X-Content-Type-Options":"nosniff",
+        "Referrer-Policy":"no-referrer","X-Frame-Options":"DENY",
         "Content-Security-Policy":"default-src 'self'; frame-ancestors 'none'; object-src 'none'"})
     return response
 
@@ -272,6 +273,7 @@ def reset(data:Reset):
 @app.post("/api/register", status_code=201)
 def register(data: Registration):
     name = data.name.strip().lower()
+    recovery.limit(store,"signup",10)
     security.register(store,name,data.password,data.email)
     return {"name":name,"role":"user"}
 
@@ -279,7 +281,11 @@ def register(data: Registration):
 @app.post("/api/login")
 def login(request: Request,data: Credentials, response: Response):
     name = data.name.strip().lower()
+    recovery.limit(store,"login-global",100)
+    recovery.limit(store,"login:"+name,15)
     token = security.login(store,users,name,data.password)
+    with store.db() as db:
+        db.execute("delete from recovery_limits where bucket=?",("login:"+name,))
     response.set_cookie(security.session_name(request),token,secure=True,httponly=True,samesite="strict",max_age=7200)
     return {"role":security.role(name)}
 

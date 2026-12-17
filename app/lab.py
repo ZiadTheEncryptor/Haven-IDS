@@ -65,6 +65,7 @@ def fixture(device, case="Normal", rng=random):
 
 def connect(handler, topics):
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+    client.username_pw_set("haven",os.environ.pop("MQTT_PASSWORD"))
     client.on_connect = lambda c, *_: [c.subscribe(t, 1) for t in topics] and None
     client.on_message = handler
     client.connect_async("broker", 1883)

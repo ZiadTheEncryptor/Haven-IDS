@@ -163,6 +163,17 @@ class RecoveryTests(unittest.TestCase):
             recovery.bind(db,"admin",self.email)
         self.exercise("admin",{"admin":security.digest(self.password)})
 
+    def test_auth_buckets(self):
+        with patch("app.recovery.time.time",return_value=1000):
+            for bucket,count in (("login:admin",15),("login:tester",15),("signup",10)):
+                for _ in range(count):
+                    recovery.limit(self.store,bucket,count)
+                with self.assertRaises(HTTPException) as err:
+                    recovery.limit(self.store,bucket,count)
+                self.assertEqual(err.exception.status_code,429)
+        with patch("app.recovery.time.time",return_value=1601):
+            recovery.limit(self.store,"login:admin",15)
+
     def test_limits(self):
         with self.store.db() as db:
             for i in range(6):

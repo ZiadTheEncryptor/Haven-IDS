@@ -66,7 +66,7 @@ PowerShell from the delivered folder
 ```powershell
 if (!(Test-Path .env)) { ./setup.ps1 }
 docker compose config -q
-docker compose build api
+docker compose build api broker grafana
 docker compose up -d --wait
 docker compose ps
 ```
@@ -76,7 +76,7 @@ Equivalent commands in Ubuntu with Docker Desktop integration enabled
 ```bash
 test -f .env || sh setup.sh
 docker compose config -q
-docker compose build api
+docker compose build api broker grafana
 docker compose up -d --wait
 docker compose ps
 ```
@@ -136,7 +136,7 @@ Choose **Create account** on the login page to create a private user workspace. 
 
 Refreshing the page preserves sign-in. New tabs require login. Only a reload reuses the random selector from sessionStorage for the secure HttpOnly cookie. Sign out clears both. The server enforces a two-hour expiration. Local Docker simulations continue while signed out. Link Docker Hub optionally verifies a Docker ID with a read-only personal access token at https://hub.docker.com/v2/auth/token. Only the ID persists. Unlink clears that ID. Images and containers stay on the local Docker host. Use 2–32 packet sizes separated by semicolons, a rate above zero up to 5000 packets/s, and optional Normal or Suspicious labels. Limits are 500 rows and 200 KB. Imported records use local explanations only. Personal evaluations cover labelled records, including simulations. Registered accounts persist in SQLite as individual salts and scrypt hashes. The two built-in accounts still use .env.
 
-See [.env.example](.env.example). The four generated secrets are required. METRICS_KEY authorizes the Prometheus scrape. AUTO_ISOLATE defaults to false. Set it to true for automatic isolation on High alerts. Every other decision requires approval.
+See [.env.example](.env.example). The five generated secrets are required. MQTT_PASSWORD authenticates the internal broker. METRICS_KEY authorizes the Prometheus scrape. AUTO_ISOLATE defaults to false. Set it to true for automatic isolation on High alerts. Every other decision requires approval.
 
 For optional notifications set TELEGRAM_TOKEN and TELEGRAM_CHAT_ID for a bot and chat you control. Enabled notifications send severity, device name, title and technique for each alert. Delivery status is visible in Review. For optional AI explanations provide LLM_URL as a full HTTPS chat completions endpoint, LLM_MODEL and LLM_API_KEY. Only the alert category, severity and a short description go to the provider when requested. A labelled local summary is available offline. The assistant cannot trigger actions. Apply changes with `docker compose up -d --wait`.
 
@@ -222,3 +222,17 @@ Use the three-line menu beside Haven to switch pages.
 - **Private lab** manages Docker devices, CSV imports. Switch from Discussion lab to a private workspace to add devices.
 - **Traffic & alerts** runs scenarios and compares the latest packet rate with the usual rate. Filtering the chart selects one device within the newest 60 readings. Alerts lists only items awaiting a response. Pages show five alerts, highest severity first and newest first on ties.
 - **Response log** shows up to five alerts per page, each with its latest response. History shows all changes to that alert, newest first. Filter by local response date, alert type and action. Sort newest or oldest first. Change response applies a new device state and preserves earlier actions. Restore returns the device to active policy. Controls apply to the lab, not a physical network firewall.
+
+### Updating a previous installation
+
+Keep the existing .env file. If MQTT_PASSWORD is missing, append a fresh random 48-character hexadecimal password with a password manager. Keep this password separate from account and metrics credentials. Rebuild api, broker and grafana together. The API and simulators run as UID 10001 with a read-only root filesystem.
+
+For a previous root-owned installation, stop the stack and migrate only the Haven state volume once before starting the updated API. Keep a protected local backup and confirm the Compose project name first.
+
+```sh
+docker compose stop
+docker compose run --rm --no-deps --user 0:0 --cap-add CHOWN --cap-add DAC_OVERRIDE --entrypoint sh api -ec 'chmod 700 /state && chown -Rh 10001:10001 /state'
+docker compose up -d --wait
+```
+
+Login allows 15 attempts per account per ten minutes, resetting the account counter after successful login. The installation also permits 100 login requests and ten registrations per ten minutes. The internal MQTT broker requires credentials and has no host port.
