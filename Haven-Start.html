@@ -5,7 +5,7 @@
 <link rel="icon" type="image/svg+xml" sizes="any" href="web/haven.svg">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="connect-src https://127.0.0.1:8443; img-src http://127.0.0.1:3000"><title>Starting Haven</title>
+<meta http-equiv="Content-Security-Policy" content="connect-src https://haven.local; img-src http://127.0.0.1:3000"><title>Starting Haven</title>
 <style>
 body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.55 "Segoe UI",sans-serif;color:#eef5fa;background:radial-gradient(ellipse at 70% 0,#123442,#09121c 65%)}
 main{width:min(80vw,410px);padding:32px;background:#101d29;border:1px solid #263441;border-radius:16px}
@@ -16,7 +16,7 @@ a{background:#56e6c2;color:#082020;text-decoration:none;border-radius:8px;font-w
 <body>
 <main><strong>HAVEN</strong><h1>Starting your dashboard</h1>
 <p id="status" role="status">Waiting for Docker Desktop and local services…</p>
-<a href="https://127.0.0.1:8443/">Open dashboard now →</a></main>
+<a href="https://haven.local/">Open dashboard now →</a></main>
 <script>
 const url=document.querySelector('a').href
 const statusLine=document.getElementById('status')

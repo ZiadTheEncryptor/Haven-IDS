@@ -103,15 +103,20 @@ def operator(request: Request):
 
 def tls(root):
     cert, key = Path(root)/"localhost.crt", Path(root)/"localhost.key"
-    if not cert.exists() or not key.exists() or x509.load_pem_x509_certificate(cert.read_bytes()).not_valid_after_utc <= datetime.now(timezone.utc):
+    current = x509.load_pem_x509_certificate(cert.read_bytes()) if cert.exists() else None
+    hosts = x509.SubjectAlternativeName([x509.DNSName("haven.local"), x509.DNSName("localhost"),
+                                         x509.IPAddress(ipaddress.ip_address("127.0.0.1"))])
+    if (not current or not key.exists() or current.not_valid_after_utc <= datetime.now(timezone.utc)
+            or current.extensions.get_extension_for_class(x509.SubjectAlternativeName).value != hosts):
         private = rsa.generate_private_key(public_exponent=65537,key_size=2048)
-        name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME,"localhost")])
+        name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME,"haven.local")])
         now = datetime.now(timezone.utc)
         signed = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
                   .public_key(private.public_key()).serial_number(x509.random_serial_number())
                   .not_valid_before(now-timedelta(minutes=1)).not_valid_after(now+timedelta(days=365))
-                  .add_extension(x509.SubjectAlternativeName([x509.DNSName("localhost"),
-                                 x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]),critical=False)
+                  .add_extension(hosts,critical=False)
+                  .add_extension(x509.BasicConstraints(ca=False,path_length=None),critical=True)
+                  .add_extension(x509.ExtendedKeyUsage([x509.oid.ExtendedKeyUsageOID.SERVER_AUTH]),critical=False)
                   .sign(private,hashes.SHA256()))
         key.write_bytes(private.private_bytes(serialization.Encoding.PEM,
                         serialization.PrivateFormat.PKCS8,serialization.NoEncryption()))

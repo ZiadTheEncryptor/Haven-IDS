@@ -92,6 +92,12 @@ The first build downloads Python, Debian packages including Suricata, Python dep
 docker compose exec api python -c "import ssl,hashlib; print(hashlib.sha256(ssl.PEM_cert_to_DER_cert(open('/state/localhost.crt').read())).hexdigest())"
 ```
 
+## Local HTTPS address
+
+Haven publishes HTTPS on loopback ports 443 and 8443. On Windows, run `./enable-haven-name.ps1` once from an administrator PowerShell prompt in the project folder. The script adds a local hosts entry for `127.0.0.1 haven.local` and refuses conflicting entries. On Linux, configure the same entry in `/etc/hosts`. Confirm the name resolves to loopback before using [https://haven.local](https://haven.local) or the startup shortcut. The original [loopback address](https://127.0.0.1:8443) works independently of the name. Sign in again when changing addresses.
+
+The server generates a self-signed certificate covering both addresses and localhost. Verify the fingerprint using the command above. To trust it on Windows, copy only the public certificate using `docker compose cp api:/state/localhost.crt ./haven.crt` and convert it with `certutil -decode haven.crt haven.der`. Compare `certutil -hashfile haven.der SHA256` with the fingerprint above. Import the verified certificate for the current user only. Each new installation or certificate renewal requires verification again. Never share the private key.
+
 ## Automatic startup on Windows
 
 Enable Docker Desktop at Windows sign-in on each new PC. After the first Compose startup the nine lab containers use `restart: always`. Docker starts them again when its engine restarts. The test browser stays off.
@@ -147,7 +153,7 @@ docker compose down
 Run browser tests with active devices, default settings and external integrations disabled. They add labelled observations and action history to this lab. The test image includes Chromium, Playwright and FFmpeg. See [TESTING.md](TESTING.md) for results, exports and limits. Start again with `docker compose up -d --wait`. A normal shutdown preserves named volumes.
 
 - If Docker is unreachable, start Docker Desktop and verify `docker version` shows a Linux server. Enable Ubuntu under Resources → WSL Integration.
-- For a port conflict free 8443 or 3000, or change only the host port in compose.yaml. Use the corresponding URL.
+- For a port conflict free 443, 8443 or 3000, or change only the host port in compose.yaml. Use the corresponding URL.
 - If the dashboard is empty, check broker logs, wait for subscriptions and restore isolated devices from their alert. An active device without telemetry for 15 seconds appears offline.
 - A restart invalidates JWTs. Sign in again. After a source change rebuild api and run Compose up again. If a provider fails check the environment values and network access without printing secrets.
 - This prototype keeps local history until removed by the operator. Shut it down when the demonstration is finished to avoid continuous database growth.

@@ -16,7 +16,7 @@ services:
     build: .
     image: homeids:local
     depends_on: [broker]
-    ports: ["127.0.0.1:8443:8443"]
+    ports: ["127.0.0.1:8443:8443", "127.0.0.1:443:8443"]
     networks: [lab, front]
     volumes: ["state:/state","./.nearby:/nearby:ro","./.nearby/requests:/requests"]
     environment:
