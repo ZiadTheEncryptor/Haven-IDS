@@ -17,8 +17,8 @@ with sync_playwright() as pw:
     p.click("#settings")
     from pathlib import Path
     p.click("#deliveryTitle")
-    p.fill("#mailSender","site@example.com")
-    p.fill("#mailKey","test-only")
+    p.fill("#mailSender","DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD")
+    p.fill("#mailKey","a"*64)
     p.fill("#mailConfirm",password)
     p.click("#deliveryForm button")
     expect(p.locator("#deliveryTitle")).to_contain_text("Connected")

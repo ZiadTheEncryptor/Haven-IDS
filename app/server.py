@@ -206,18 +206,19 @@ def activate_address(data:EmailCode,request:Request,name=Depends(security.user))
     return {"verified":True}
 
 
-class Brevo(Email):
+class MailSetup(BaseModel):
+    deployment:str=Field(max_length=200)
     api_key:SecretStr=Field(max_length=512)
     password:SecretStr=Field(max_length=256)
 
 
-@app.post("/api/admin/brevo")
-def configure_mail(data:Brevo,name=Depends(security.user)):
+@app.post("/api/admin/mail")
+def configure_mail(data:MailSetup,name=Depends(security.user)):
     if name!="admin":
         raise HTTPException(403,"Administrator only.")
     recovery.limit(store,"confirm:"+name,10)
     confirm_password(name,data.password.get_secret_value())
-    recovery.configure(store,app.state.wifi.cipher,data.email,data.api_key.get_secret_value())
+    recovery.configure(store,app.state.wifi.cipher,data.deployment,data.api_key.get_secret_value())
     return {"saved":True}
 
 
@@ -254,8 +255,8 @@ def settings_reset(data:VerifiedPassword,request:Request,response:Response,name=
 def forgot(data:Email,tasks:BackgroundTasks):
     email=recovery.address(data.email)
     with store.db() as db:
-        if not db.execute("select 1 from brevo").fetchone():
-            raise HTTPException(503,"Email recovery is not configured. Ask the administrator to connect Brevo.")
+        if not db.execute("select 1 from mail_delivery").fetchone():
+            raise HTTPException(503,"Email recovery is not configured. Ask the administrator to connect Google Apps Script.")
     recovery.limit(store,"send",20)
     tasks.add_task(recovery.send,store,app.state.wifi.cipher,email)
     return {"accepted":True}
@@ -544,7 +545,7 @@ def state(q: str=Query("",max_length=100), level: str="", before: int=0, page: i
         custom=workspaces.listing(db,account)
         email=db.execute("select email from recovery where name=?",(account,)).fetchone()
         active=recovery.verified(db,account)
-        configured=bool(db.execute("select 1 from brevo").fetchone())
+        configured=bool(db.execute("select 1 from mail_delivery").fetchone())
     if space_id=="empty":
         return dict(name=account,role=security.role(account),spaceId="empty",spaces=custom,
                     accountEmail=email[0] if email else None,emailVerified=active,mailReady=configured,kinds={})

@@ -22,13 +22,17 @@ class RecoveryTests(unittest.TestCase):
         smtp=patch.object(recovery,"deliver")
         self.smtp=smtp.start()
         self.addCleanup(smtp.stop)
-        recovery.configure(self.store,self.cipher,"sender@example.com","a"*16)
+        recovery.configure(self.store,self.cipher,"D"*40,"a"*64)
         self.smtp.reset_mock()
 
     def activate(self,name,email):
+        with self.store.db() as db:
+            db.execute("update delivery_log set sent=sent-61")
         recovery.activate_request(self.store,self.cipher,name,b"s",email)
-        code=self.smtp.call_args.args[2].get_content().splitlines()[2]
+        code=self.smtp.call_args.args[4]
         recovery.activate(self.store,name,b"s",code)
+        with self.store.db() as db:
+            db.execute("update delivery_log set sent=sent-61")
         self.smtp.reset_mock()
 
     def test_activation_required(self):
@@ -36,7 +40,7 @@ class RecoveryTests(unittest.TestCase):
         recovery.send(self.store,self.cipher,self.email)
         self.smtp.assert_not_called()
         recovery.activate_request(self.store,self.cipher,"pending",b"s",self.email)
-        code=self.smtp.call_args.args[2].get_content().splitlines()[2]
+        code=self.smtp.call_args.args[4]
         with patch("app.recovery.time.time",return_value=9999999999):
             with self.assertRaises(HTTPException):
                 recovery.activate(self.store,"pending",b"s",code)
@@ -65,9 +69,9 @@ class RecoveryTests(unittest.TestCase):
         recovery.send(self.store,self.cipher,self.email)
         self.smtp.assert_called_once()
         msg=self.smtp.call_args.args[2]
-        self.assertEqual(msg["To"],self.email)
-        code=msg.get_content().splitlines()[2]
-        self.assertIn("#reset="+code,msg.get_content())
+        self.assertEqual(msg,self.email)
+        code=self.smtp.call_args.args[4]
+        self.assertEqual(self.smtp.call_args.args[3],"forgot")
         with self.store.db() as db:
             self.assertNotIn(code,str(db.execute("select reset_hash from recovery").fetchone()[0]))
         new="New!"+secrets.token_hex(12)
@@ -90,7 +94,7 @@ class RecoveryTests(unittest.TestCase):
         security.register(self.store,"other",self.password,"taken@example.com")
         self.activate("test",self.email)
         recovery.send(self.store,self.cipher,self.email)
-        code=self.smtp.call_args.args[2].get_content().splitlines()[2]
+        code=self.smtp.call_args.args[4]
         with self.store.db() as db:
             with self.assertRaises(HTTPException):
                 recovery.change_email(db,"test","TAKEN@example.com")
@@ -109,8 +113,8 @@ class RecoveryTests(unittest.TestCase):
         security.register(self.store,"test",self.password,self.email)
         recovery.request_change(self.store,self.cipher,"test",b"session")
         msg=self.smtp.call_args.args[2]
-        self.assertEqual(msg["To"],self.email)
-        code=msg.get_content().splitlines()[2]
+        self.assertEqual(msg,self.email)
+        code=self.smtp.call_args.args[4]
         with self.assertRaises(HTTPException):
             recovery.verify_change(self.store,"test",b"other",code)
         with patch("app.recovery.time.time",return_value=9999999999):
@@ -132,7 +136,7 @@ class RecoveryTests(unittest.TestCase):
             recovery.request_settings_reset(self.store,self.cipher,"legacy",b"s")
         self.activate("legacy",self.email)
         recovery.request_settings_reset(self.store,self.cipher,"legacy",b"s")
-        code=self.smtp.call_args.args[2].get_content().splitlines()[2]
+        code=self.smtp.call_args.args[4]
         with patch("app.recovery.time.time",return_value=9999999999):
             with self.assertRaises(HTTPException):
                 recovery.verify_settings_reset(self.store,"legacy",b"s",code)
@@ -159,27 +163,41 @@ class RecoveryTests(unittest.TestCase):
             recovery.bind(db,"admin",self.email)
         self.exercise("admin",{"admin":security.digest(self.password)})
 
+    def test_limits(self):
+        with self.store.db() as db:
+            for i in range(6):
+                recovery.reserve(db,"admin","a.b+lab@gmail.com",1000+i*60)
+            for name,email,now in [("admin","other@example.org",1400),("other","ab@gmail.com",1400),
+                                   ("other","ab@googlemail.com",1301)]:
+                with self.assertRaises(HTTPException):
+                    recovery.reserve(db,name,email,now)
+            for i in range(54):
+                recovery.reserve(db,str(i),f"{i}@example.org",1400)
+            with self.assertRaises(HTTPException):
+                recovery.reserve(db,"new","new@example.org",1500)
+            recovery.reserve(db,"new","new@example.org",90000)
+
 
 class Transport(unittest.TestCase):
-    def test_brevo(self):
-        import httpx,json
-        from email.message import EmailMessage
+    def test_signed_delivery(self):
+        import hmac
+        import json
+        import httpx
+        key=secrets.token_hex(32)
         calls=[]
-        def serve(req):
-            self.assertEqual(req.headers['api-key'],'test-only')
-            calls.append(str(req.url))
-            if req.method=='GET':
-                return httpx.Response(200,json={'senders':[{'active':True,'email':'site@example.org'}]})
-            payload=json.loads(req.content)
-            self.assertEqual(payload['to'],[{'email':'person@example.net'}])
-            self.assertEqual(payload['sender']['email'],'site@example.org')
-            return httpx.Response(201,json={'messageId':'test'})
-        client=httpx.Client
-        with patch.object(recovery.httpx,'Client',side_effect=lambda **kw:client(transport=httpx.MockTransport(serve),**kw)):
-            recovery.deliver('site@example.org','test-only')
-            msg=EmailMessage()
-            msg['To']='person@example.net'
-            msg['Subject']='Test'
-            msg.set_content('Test code')
-            recovery.deliver('site@example.org','test-only',msg)
-        self.assertEqual(calls,['https://api.brevo.com/v3/senders','https://api.brevo.com/v3/smtp/email'])
+        def receive(req):
+            if req.method=="POST":
+                self.assertEqual(req.url.host,"script.google.com")
+                data=json.loads(req.content)
+                self.assertEqual(data["signature"],hmac.digest(key.encode(),data["payload"].encode(),"sha256").hex())
+                calls.append(json.loads(data["payload"]))
+                return httpx.Response(302,headers={"location":"https://script.googleusercontent.com/macros/echo"})
+            self.assertEqual(req.method,"GET")
+            self.assertFalse(req.content)
+            return httpx.Response(200,json={"ok":True,"nonce":calls[-1]["nonce"]})
+        with patch.object(httpx,"Client",return_value=httpx.Client(transport=httpx.MockTransport(receive))):
+            recovery.deliver("D"*40,key,"user@example.org","verify","12345678")
+        self.assertEqual(len(calls),1)
+        self.assertEqual(calls[0]["kind"],"verify")
+        with self.assertRaises(ValueError):
+            recovery.deliver("https://example.org/",key)

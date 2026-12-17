@@ -55,7 +55,7 @@ These results describe the fixtures only. See [test methodology and limitations]
 
 Open the repository on GitHub, choose **Code → Download ZIP** and extract it. Open a terminal in the extracted folder containing `compose.yaml`. You can also clone the repository with Git.
 
-Each new computer starts with a separate local database and new credentials. The original Discussion lab history, saved passwords, Brevo key and sensor readings stay on the original computer. Keep your original installation intact. Configure email delivery separately on a new installation if needed.
+Each new computer starts with a separate local database and new credentials. The original Discussion lab history, saved passwords, Google Apps Script key and sensor readings stay on the original computer. Keep your original installation intact. Configure email delivery separately on a new installation if needed.
 
 ## Run on Windows with Docker Desktop
 
@@ -183,7 +183,7 @@ Wi-Fi readers continue while the browser is closed and resume with the API. The 
 
 ## Email recovery
 
-Brevo handles delivery. The administrator configures it once under Settings → Set up Brevo email delivery. Use an active sender from the Brevo account, a Brevo API key and the current Haven admin password. Haven checks the sender list over HTTPS and stores the configuration encrypted in the Docker state volume. Protect the Docker host and backups. Never paste an API key into chat. For details see https://developers.brevo.com/reference/get-senders.
+See [Google Apps Script setup](MAIL.md) for account verification and recovery.
 
 The sender is independent of every account email, including the administrator's. Under Settings → Account email or Verify email, enter an address and request a code. Enter the eight-digit code within ten minutes in the same signed-in tab. Existing and newly registered emails require activation before use for password resets. For a first activation more than ten minutes after sign-in, confirm the current Haven password. To change a verified address, confirm your Haven password, enter the code sent to the old address and verify the new address. The old address stays active until completion.
 

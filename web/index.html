@@ -124,12 +124,12 @@
 <p role="alert" class="High" id="emailError"></p>
 </form></details>
 <details name="account" id="delivery" hidden>
-<summary id="deliveryTitle">Brevo · Email delivery</summary>
+<summary id="deliveryTitle">Google Apps Script · Email delivery</summary>
 <form id="deliveryForm">
-<p>One-time site setup. Use a sender verified by Brevo and a Brevo API key. This service sends codes to all accounts.</p>
-<section><a href="https://app.brevo.com/" target="_blank" rel="noreferrer">Open Brevo ↗</a></section>
-<label>Verified sender<input id="mailSender" type="email" required maxlength="254" autocomplete="off"></label>
-<label>Brevo API key<input id="mailKey" type="password" required maxlength="512" autocomplete="off"></label>
+<p>Run setup in your private Haven Mail script. Enter its deployment ID and HAVEN_SECRET. Never share the signing key.</p>
+<section><a href="https://script.google.com/home" target="_blank" rel="noreferrer">Open Google Apps Script ↗</a></section>
+<label>Deployment ID<input id="mailSender" type="text" required maxlength="254" autocomplete="off"></label>
+<label>Signing key<input id="mailKey" type="password" required maxlength="512" autocomplete="off"></label>
 <label>Haven admin password<input id="mailConfirm" type="password" required maxlength="256" autocomplete="current-password"></label>
 <button class="primary">Verify and save</button><p role="alert" class="High"></p>
 </form></details>

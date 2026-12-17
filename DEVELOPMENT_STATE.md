@@ -66,12 +66,12 @@ The personal Docker service now generates private virtual device flows independe
 app/wifi.py connects only to the explicit local IP and fixed protocol endpoints. Home Assistant, Shelly and MQTT run per-sensor background tasks, with encrypted settings and pause/resume state stored in the owner's database. The wifi.key file belongs to the Docker volume. No new host ports or changes to the internal Mosquitto listener are required. web/live.js uses the existing authenticated state polling and per-sensor charts for all transports. Each account can have up to 32 sensors in total.
 Current release. Use the Windows DNS-SD helper and Scan again. Each new tab signs in independently. Reload preserves the current session. Private accounts can verify a Docker Hub ID and manage 17 local simulator profiles. See README for linkage and deletion scope.
 
-Account settings support password changes, email verification and Brevo configuration by the administrator.
+Account settings support password changes, email verification and Google Apps Script configuration by the administrator.
 
 Named workspaces are registered under the signed account in home.db. Existing database paths remain unchanged. On restart the API restores virtual devices and Wi-Fi connections across all named spaces.
 
 Rename and confirmed deletion apply to every private workspace, including the original personal space. Discussion lab is protected. Original personal spaces are registered once without moving existing databases. Deleted spaces stay deleted after restart. Deletion retires the registry entry and stops virtual and Wi-Fi monitoring. Startup retries pending database removal.
 The private workspace dropdown includes Personal workspace. Only Discussion lab has a dedicated button.
-Settings → Change password → Forgot password? uses a session-bound single-use code. First-email setup requires a recent login. Configure Brevo locally.
+Settings → Change password → Forgot password? uses a session-bound single-use code. First-email setup requires a recent login. Configure Google Apps Script locally.
 
-Brevo supersedes the earlier Gmail setup. Configure once as admin. All recipients including admin verify account addresses independently before requesting a reset. No service credentials ship in the archive.
+See [Google Apps Script setup](MAIL.md) for account verification and recovery.

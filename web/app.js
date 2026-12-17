@@ -340,10 +340,10 @@ $('deliveryForm').onsubmit=async e=>{
   error.textContent=''
   button.disabled=true
   try{
-    await api('admin/brevo',{email:$('mailSender').value.trim(),api_key:$('mailKey').value,password:$('mailConfirm').value})
+    await api('admin/mail',{deployment:$('mailSender').value.trim(),api_key:$('mailKey').value,password:$('mailConfirm').value})
     await refresh()
     $('delivery').open=false
-    $('settingsStatus').textContent='Brevo connected. You can now verify your account email.'
+    $('settingsStatus').textContent='Google Apps Script connected. You can now verify your account email.'
   }catch(err){error.textContent=err.message}
   finally{button.disabled=false;$('mailKey').value=$('mailConfirm').value=''}
 }
@@ -621,7 +621,7 @@ function render(s){
   $('settings').hidden=false
   $('linkedNotice').textContent=s.accountEmail?'Account email · '+s.accountEmail:'No account email yet'
   $('delivery').hidden=s.role!=='admin'
-  $('deliveryTitle').textContent=s.mailReady?'Brevo · Connected':'Set up Brevo email delivery'
+  $('deliveryTitle').textContent=s.mailReady?'Google Apps Script · Connected':'Set up Google Apps Script email delivery'
   $('verifyBanner').hidden=!s.accountEmail||s.emailVerified
   $('addressTitle').textContent=s.emailVerified?'Change email':s.accountEmail?'Verify email':'Account email'
   if(s.accountEmail)$('linkedNotice').textContent=(s.emailVerified?'Verified · ':'Not verified · ')+s.accountEmail

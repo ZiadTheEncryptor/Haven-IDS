@@ -1,4 +1,4 @@
-"""Brevo recovery. Only the one-way digest of a reset code is persisted."""
+"""Google Apps Script recovery. Only the one-way digest of a reset code is persisted."""
 import hashlib
 import json
 import logging
@@ -6,7 +6,7 @@ import re
 import secrets
 import httpx
 import time
-from email.message import EmailMessage
+import hmac
 from fastapi import HTTPException
 from cryptography.fernet import InvalidToken
 
@@ -17,7 +17,8 @@ CREATE TABLE IF NOT EXISTS builtin_passwords(name TEXT PRIMARY KEY, salt BLOB, p
 CREATE TABLE IF NOT EXISTS verified_email(name TEXT PRIMARY KEY,email TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS activation(name TEXT PRIMARY KEY,session BLOB,previous TEXT,
     email TEXT,code BLOB,sent INTEGER,expires INTEGER);
-CREATE TABLE IF NOT EXISTS brevo(id INTEGER PRIMARY KEY CHECK(id=1), config BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS delivery_log(account BLOB,recipient BLOB,sent INTEGER);
+CREATE TABLE IF NOT EXISTS mail_delivery(id INTEGER PRIMARY KEY CHECK(id=1), config BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS email_changes(name TEXT PRIMARY KEY, old TEXT, session BLOB,
     code BLOB, ticket BLOB, sent INTEGER, expires INTEGER);
 CREATE TABLE IF NOT EXISTS settings_resets(name TEXT PRIMARY KEY,session BLOB,email TEXT,
@@ -68,36 +69,52 @@ def limit(store,bucket,maximum):
         raise HTTPException(429,"Too many attempts. Try again in 10 minutes.")
 
 
-def deliver(sender,secret,message=None):
-    if not secret or not secret.isascii() or not secret.isprintable():
-        raise ValueError("Invalid key")
-    with httpx.Client(base_url="https://api.brevo.com/v3/",headers={"api-key":secret},
-                      timeout=12,trust_env=False,follow_redirects=False) as client:
-        if message is None:
-            response=client.get("senders")
-            response.raise_for_status()
-            if not any(s.get("active") and s.get("email","").lower()==sender
-                       for s in response.json()["senders"]):
-                raise HTTPException(422,"Activate this sender in Brevo first.")
-            return
-        result=client.post("smtp/email",json={
-            "sender":{"name":"Haven","email":sender},"to":[{"email":str(message["To"])}],
-            "subject":str(message["Subject"]),"textContent":message.get_content()})
+def reserve(db,name,email,now):
+    local,domain=email.lower().split("@")
+    if domain in ("gmail.com","googlemail.com"):
+        local,domain=local.split("+")[0].replace(".",""),"gmail.com"
+    account=fingerprint(name)
+    recipient=fingerprint(local+"@"+domain)
+    db.execute("delete from delivery_log where sent<=?",(now-86400,))
+    total,users,targets,last=db.execute("""select count(*),sum(account=?),sum(recipient=?),
+        max(case when account=? or recipient=? then sent end) from delivery_log""",
+        (account,recipient,account,recipient)).fetchone()
+    if last is not None and now-last<60:
+        raise HTTPException(429,"Wait one minute before requesting another code.")
+    if total>=60 or (users or 0)>=6 or (targets or 0)>=6:
+        raise HTTPException(429,"Daily email limit reached. Try again later.")
+    db.execute("insert into delivery_log values(?,?,?)",(account,recipient,now))
+
+
+def deliver(deployment,secret,to="",kind="check",code=""):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{30,200}",deployment) or not re.fullmatch("[a-f0-9]{64}",secret):
+        raise ValueError("Invalid configuration")
+    nonce=secrets.token_hex(16)
+    payload=json.dumps(dict(to=to,kind=kind,code=code,ts=int(time.time()),nonce=nonce),separators=(",",":"))
+    signature=hmac.new(secret.encode(),payload.encode(),hashlib.sha256).hexdigest()
+    with httpx.Client(timeout=20,trust_env=False,follow_redirects=False) as client:
+        result=client.post(f"https://script.google.com/macros/s/{deployment}/exec",
+                           json={"payload":payload,"signature":signature})
+        if result.status_code in (302,303):
+            url=httpx.URL(result.headers.get("location",""))
+            if url.scheme!="https" or url.host!="script.googleusercontent.com" or url.port or url.userinfo:
+                raise ValueError("Unexpected redirect")
+            result=client.get(url)
         result.raise_for_status()
-        if not result.json().get("messageId"):
-            raise ValueError("No delivery receipt")
+        if result.json()!={"ok":True,"nonce":nonce}:
+            raise ValueError("Missing receipt")
 
 
-def configure(store,cipher,email,secret):
-    sender=address(email)
+def configure(store,cipher,deployment,secret):
+    sender=deployment.strip()
     secret=secret.strip()
     try:
         deliver(sender,secret)
     except (httpx.HTTPError,ValueError,KeyError,TypeError):
-        raise HTTPException(502,"Unable to verify Brevo. Check the API key, sender and network.")
+        raise HTTPException(502,"Unable to verify Google Apps Script. Check the deployment ID, signing key and network.")
     blob=cipher.encrypt(json.dumps([sender,secret]).encode())
     with store.db() as db:
-        db.execute("insert or replace into brevo values(1,?)",(blob,))
+        db.execute("insert or replace into mail_delivery values(1,?)",(blob,))
 
 
 def verified(db,name):
@@ -121,29 +138,21 @@ def activate_request(store,cipher,name,session,email,ticket=""):
                 raise HTTPException(422,"Enter a different address.")
         if db.execute("select 1 from recovery where email=? and name<>?",(email,name)).fetchone():
             raise HTTPException(409,"This address is unavailable.")
-        config=db.execute("select config from brevo").fetchone()
+        config=db.execute("select config from mail_delivery").fetchone()
         if not config:
-            raise HTTPException(503,"Email delivery is not set up. Ask the administrator to connect Brevo.")
+            raise HTTPException(503,"Email delivery is not set up. Ask the administrator to connect Google Apps Script.")
         if db.execute("select 1 from activation where name=? and sent>?",(name,now-60)).fetchone():
             raise HTTPException(429,"Wait one minute before requesting another code.")
+        reserve(db,name,email,now)
         db.execute("insert or replace into activation values(?,?,?,?,?,?,?)",
                    (name,session,previous,email,key,now,now+600))
     try:
         sender,secret=json.loads(cipher.decrypt(config[0]))
-        msg=EmailMessage()
-        msg["From"]=sender
-        msg["To"]=email
-        msg["Subject"]="Verify your Haven email"
-        msg.set_content(f"""Enter this verification code in Haven within 10 minutes.
-
-{code}
-
-This code activates your account email. Never share it. If you did not request this, ignore the message.""")
-        deliver(sender,secret,msg)
+        deliver(sender,secret,email,"verify",code)
     except (httpx.HTTPError,InvalidToken,ValueError):
         with store.db() as db:
             db.execute("delete from activation where name=? and code=?",(name,key))
-        raise HTTPException(502,"Brevo could not send the verification code.")
+        raise HTTPException(502,"Google Apps Script could not send the verification code.")
 
 
 def activate(store,name,session,code):
@@ -177,31 +186,22 @@ def request_change(store,cipher,name,session):
         row=db.execute("select email from recovery where name=?",(name,)).fetchone()
         if not row:
             raise HTTPException(409,"Add an email first.")
-        config=db.execute("select config from brevo").fetchone()
+        config=db.execute("select config from mail_delivery").fetchone()
         if not config:
             raise HTTPException(503,"Ask the administrator to enable email delivery first.")
         current=row[0]
         if db.execute("select 1 from email_changes where name=? and sent>?",(name,now-60)).fetchone():
             raise HTTPException(429,"Please wait one minute before requesting another code.")
+        reserve(db,name,current,now)
         db.execute("insert or replace into email_changes values(?,?,?,?,?,?,?)",
                    (name,current,session,key,None,now,now+600))
     try:
         sender,password=json.loads(cipher.decrypt(config[0]))
-        msg=EmailMessage()
-        msg["From"]=sender
-        msg["To"]=current
-        msg["Subject"]="Confirm your Haven email change"
-        msg.set_content(f"""Use this code in Haven Settings within 10 minutes.
-
-{code}
-
-This code authorizes an email address change. Never share it.
-If you did not request this change, change your Haven password now.""")
-        deliver(sender,password,msg)
+        deliver(sender,password,current,"change",code)
     except (httpx.HTTPError,InvalidToken,ValueError):
         with store.db() as db:
             db.execute("delete from email_changes where name=? and code=?",(name,key))
-        raise HTTPException(502,"Email could not be sent. Check Brevo delivery.")
+        raise HTTPException(502,"Email could not be sent. Check Google Apps Script delivery.")
 
 
 def verify_change(store,name,session,code):
@@ -234,29 +234,21 @@ def request_settings_reset(store,cipher,name,session):
         if not verified(db,name):
             raise HTTPException(403,"Verify your email in Settings first.")
         email=db.execute("select email from recovery where name=?",(name,)).fetchone()[0]
-        config=db.execute("select config from brevo").fetchone()
+        config=db.execute("select config from mail_delivery").fetchone()
         if not config:
-            raise HTTPException(503,"Ask the administrator to connect Brevo.")
+            raise HTTPException(503,"Ask the administrator to connect Google Apps Script.")
         if db.execute("select 1 from settings_resets where name=? and sent>?",(name,now-60)).fetchone():
             raise HTTPException(429,"Wait one minute before requesting another code.")
+        reserve(db,name,email,now)
         db.execute("insert or replace into settings_resets values(?,?,?,?,?,?,?,?,?)",
                    (name,session,email,0,key,None,None,now,now+900))
     try:
         sender,password=json.loads(cipher.decrypt(config[0]))
-        msg=EmailMessage()
-        msg["From"]=sender
-        msg["To"]=email
-        msg["Subject"]="Reset your Haven password"
-        msg.set_content(f"""Enter this code in Haven Settings within 15 minutes.
-
-{code}
-
-Never share this code. If you did not request it, ignore this message.""")
-        deliver(sender,password,msg)
+        deliver(sender,password,email,"settings",code)
     except (httpx.HTTPError,InvalidToken,ValueError) as exc:
         with store.db() as db:
             db.execute("delete from settings_resets where name=? and code=?",(name,key))
-        raise HTTPException(502,"Could not send the code. Check Brevo delivery.")
+        raise HTTPException(502,"Could not send the code. Check Google Apps Script delivery.")
 
 
 def verify_settings_reset(store,name,session,code):
@@ -290,30 +282,26 @@ def send(store,cipher,email):
     code="".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(16))
     key=fingerprint(code)
     with store.db() as db:
+        db.execute("begin immediate")
+        row=db.execute("""select r.name from recovery r join verified_email v
+            on v.name=r.name and v.email=r.email where r.email=? and r.requested<?""",(email,now-60)).fetchone()
+        if not row:
+            return
+        try:
+            reserve(db,row[0],email,now)
+        except HTTPException:
+            return
         if not db.execute("""update recovery set reset_hash=?,expires=?,requested=?
                 where email=? and requested<? and exists (select 1 from verified_email v where v.name=recovery.name and v.email=recovery.email)""",(key,now+900,now,email,now-60)).rowcount:
             return
-        blob=db.execute("select config from brevo").fetchone()[0]
+        blob=db.execute("select config from mail_delivery").fetchone()[0]
     try:
         sender,password=json.loads(cipher.decrypt(blob))
-        msg=EmailMessage()
-        msg["From"]=sender
-        msg["To"]=email
-        msg["Subject"]="Reset your Haven password"
-        msg.set_content(f"""Your single-use Haven code expires in 15 minutes.
-
-{code}
-
-On the computer running Haven, open this link to choose a new password.
-https://127.0.0.1:8443/#reset={code}
-
-On another device, enter the code on the Haven computer under Forgot password.
-Never share this code. If you did not request a reset, ignore this email.""")
-        deliver(sender,password,msg)
+        deliver(sender,password,email,"forgot",code)
     except (httpx.HTTPError,InvalidToken,ValueError):
         with store.db() as db:
             db.execute("update recovery set reset_hash=NULL,requested=0 where reset_hash=?",(key,))
-        logging.warning("Brevo recovery delivery failed")
+        logging.warning("Google Apps Script recovery delivery failed")
 
 
 def reset(store,code,password):

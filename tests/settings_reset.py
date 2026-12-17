@@ -30,14 +30,14 @@ with sync_playwright() as pw:
         p.click("#settings")
         if admin:
             p.click("#deliveryTitle")
-            p.fill("#mailSender","site@example.com")
-            p.fill("#mailKey","fake-test-key")
+            p.fill("#mailSender","DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD")
+            p.fill("#mailKey","a"*64)
             p.fill("#mailConfirm",old)
             p.click("#deliveryForm button")
             expect(p.locator("#deliveryTitle")).to_contain_text("Connected")
         else:
             expect(p.locator("#delivery")).to_be_hidden()
-            assert post("admin/brevo",email=email,api_key="mock",password=old).status==403
+            assert post("admin/mail",deployment=email,api_key="mock",password=old).status==403
         assert post("account/forgot").status==403
         p.click("#addressTitle")
         p.fill("#bindAddress",email)
