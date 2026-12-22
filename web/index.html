@@ -244,7 +244,12 @@
 <small>New scenarios in this workspace only. CSV imports stay manual.</small></section>
 <section id="simulate"><b>Simulation</b><select id="case" aria-label="Scenario"></select><button class="primary" id="run">Run scenario</button></section>
 <div id="scenarioResult" role="status" hidden><b id="scenarioText"></b><button id="scenarioReview" hidden>Review alert</button></div>
-<article><section><h2>Traffic rate</h2><i></i><select id="trafficDevice" aria-label="Traffic by device"></select></section>
+<article>
+<section><h2>Lab packets</h2><i></i><span>UDP · last 60 seconds</span></section>
+<p id="wireCounts" class="muted"></p>
+<div id="wireLog"></div>
+<p>Received Docker payloads only. The chart below shows the rates described by each sample, including simulated attacks.</p>
+<section><h2>Traffic rate</h2><i></i><select id="trafficDevice" aria-label="Traffic by device"></select></section>
 <p>Higher lines mean more packets per second. <b class="High">◆ Alert</b> · Dashed line = usual rate for a selected device.</p>
 <div id="legend"></div><div id="chartWrap"><canvas id="plot" aria-label="Packet rates from oldest to newest"></canvas></div>
 <div id="feed"></div></article>

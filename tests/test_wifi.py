@@ -8,6 +8,16 @@ from app.store import Store
 
 
 class WifiTests(unittest.IsolatedAsyncioTestCase):
+    def test_connection_review(self):
+        with tempfile.TemporaryDirectory() as root:
+            bridge=wifi.Wifi(root)
+            c=wifi.Config(host="192.168.1.20",mode="MQTT",tls=False)
+            notes=bridge.assess(bridge.cipher.encrypt(c.model_dump_json().encode()))
+            self.assertIn("Unencrypted",notes[0])
+            self.assertIn("No saved credential",notes[1])
+            self.assertNotIn(c.host,str(notes))
+            self.assertIn("unreadable",bridge.assess(b"invalid")[0])
+
     def test_conversions(self):
         c=wifi.Config(host="192.168.1.20",mode="Home Assistant")
         for key,value,attributes,expected in [

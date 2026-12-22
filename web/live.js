@@ -20,6 +20,7 @@ function renderSensors(s){
     const wifi=sensor.enabled!==undefined
     const status=wifi?(sensor.connection==='Receiving'?(streaming?'Live':'Last reading'):sensor.connection):(streaming?'Live':latest?'Last reading':'Waiting')
     add('p',sensor.transport+' · '+status)
+    if(sensor.audit)add('p','Connection review · '+sensor.audit.join(' · '))
     if(latest){
       for(const [key,value] of Object.entries(latest.values)){
         const binary={state:['Off','On'],motion:['Clear','Motion'],door:['Closed','Open'],leak:['Dry','Wet'],smoke:['Clear','Detected'],

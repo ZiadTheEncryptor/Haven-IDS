@@ -691,6 +691,20 @@ function render(s){
   }
   $('kpis').innerHTML=[['Home risk',s.risk+' / 100'],['Observations',s.total],['Alerts',s.count]].map(([name,n])=>
     '<div class="card"><span>'+name+'</span><div class="number">'+n+'</div></div>').join('')
+  const wire=s.capture||{count:0,size:0,denied:0,latest:[],checks:{}}
+  $('wireCounts').textContent=wire.count+' packets · '+wire.size+' payload bytes · '+wire.denied+' rejected by policy'
+  $('wireLog').replaceChildren(...wire.latest.map(x=>{
+    const line=document.createElement('p')
+    line.textContent=new Date(x.ts*1000).toLocaleTimeString()+' · '+(x.role==='scenario'?'Scenario simulator':x.role)+' → '+x.device+' · '+x.size+' B · '+(x.denied?'Rejected':'Accepted')
+    return line
+  }))
+  function posture(device){
+    const checks=wire.checks[device]
+    if(!checks)return ''
+    const names={nonroot:'Non-root',readonly:'Read-only filesystem',noCaps:'Capabilities dropped',noPrivileges:'Privilege escalation disabled'}
+    const failed=Object.keys(names).filter(k=>!checks[k])
+    return '<p>Docker checks · '+(4-failed.length)+'/4 passed<br>'+(failed.length?'Review '+failed.map(k=>names[k]).join(', '):Object.values(names).join(' · '))+'</p>'
+  }
   const latestRates=new Map([...s.events].reverse().map(e=>[e.device,e.flow.rate]))
   $('devices').innerHTML=s.devices.map(d=>`<div class="card"><div class="row"><b>${d.name}</b><i></i><span class="${d.status}">● ${d.status}</span></div>
     ${latestRates.has(d.device)?'<p>Latest rate · '+latestRates.get(d.device).toFixed(1)+' packets/s</p>':''}
@@ -698,7 +712,7 @@ function render(s){
     <p>Risk ${d.risk} / 100</p><progress value="${d.risk}" max="100"></progress>
     <p>${d.findings.length?'Lab findings · '+d.findings.join(' / '):'Risk based on your alerts'}</p>
     ${s.role!=='viewer'&&['blocked','isolated'].includes(d.status)?'<button data-restore="'+d.device+'">Restore device</button>':''}
-    <p>Assessment · ${d.assessment.samples} recent samples<br>${d.assessment.signals.join(' · ')||'No warning patterns observed'}</p>
+    ${posture(d.device)}<p>Assessment · ${d.assessment.samples} recent samples<br>${d.assessment.signals.join(' · ')||'No warning patterns observed'}</p>
     ${d.ip==='Docker'&&d.status!=='paused'?'<button data-stop="'+d.device+'">Stop Docker device</button>':''}
     ${s.personal&&s.role!=='viewer'?'<button data-remove="'+d.device+'">Remove device</button>':''}</div>`).join('')||'<p class="empty">No network flows yet</p>'
   $('labDevices').innerHTML=$('devices').innerHTML

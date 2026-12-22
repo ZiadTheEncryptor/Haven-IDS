@@ -56,6 +56,33 @@ class Pipeline(unittest.TestCase):
             self.send("camera","DoS · camera")
             self.assertEqual(bot.call_args.kwargs["chat_id"],11)
 
+    def test_gateway_enforces_policy(self):
+        from app.gateway import Fleet
+        from pathlib import Path
+        gateway=Fleet()
+        source="192.0.2.7"
+        def submit(uid,case="Normal",peer=source):
+            item=(self.s,"camera",case,"camera" if case=="Normal" else "scenario",source,None)
+            payload={"flow":fixture("camera",case).model_dump(),"checks":{"nonroot":True}}
+            return gateway.accept(item,uid,payload,peer,200)
+        scenario="DoS · camera"
+        self.assertTrue(submit("case",scenario))
+        aid=self.s.snapshot()["alerts"][0]["id"]
+        self.s.act(aid,"blocked","admin")
+        self.assertFalse(submit("dropped",scenario))
+        self.assertTrue(submit("normal"))
+        self.assertFalse(submit("wrong-peer",peer="192.0.2.8"))
+        self.s.act(aid,"isolated","admin")
+        self.assertFalse(submit("quarantined"))
+        self.s.restore_device("camera","admin")
+        self.assertTrue(submit("resumed"))
+        self.assertEqual(self.s.snapshot()["total"],3)
+        self.assertEqual(gateway.view(self.s)["denied"],3)
+        other=Store(str(Path(self.s.path).parent/"other.db"),self.engine,False)
+        self.assertEqual(gateway.view(other)["count"],0)
+        gateway.remove(self.s,"camera")
+        self.assertEqual(gateway.view(self.s)["count"],0)
+
     def test_normal(self):
         for d in ("camera","light","plug"):
             self.assertIsNone(self.send(d,uid=d))

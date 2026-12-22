@@ -8,7 +8,7 @@
 
 ## Follow one incident
 
-1. **Observe** the camera, light and plug publishing flow summaries over MQTT.
+1. **Observe** the camera, light and plug returning UDP samples on the private Docker network.
 2. **Simulate** a camera traffic spike in *Traffic & alerts*. Haven adds a labelled observation inside the lab.
 3. **Investigate** the alert using the matched rule, device baseline and model scores.
 4. **Respond** by isolating the simulated camera. Open *Home → Device inventory → Restore device* to restore it. History keeps the earlier decision.
@@ -19,9 +19,12 @@
 
 ```mermaid
 flowchart LR
-  D[Docker devices] --> M[Mosquitto]
-  S[Scenario fixtures] --> M
-  M --> A[FastAPI]
+  A[FastAPI] -->|Requests| M[Mosquitto]
+  M --> D[Docker devices]
+  M --> S[Scenario simulator]
+  D -->|UDP| G[Workspace policy gate]
+  S -->|UDP| G
+  G --> A
   A --> R[Offline Suricata rules]
   A --> B[Device baseline]
   A --> P[Random Forest and XGBoost]
@@ -31,7 +34,7 @@ flowchart LR
   H --> Q[(SQLite)]
   Q --> U[Haven dashboard]
   U -->|Lab response| A
-  A -->|Device policy| M
+  A -->|Device policy| G
   A --> O[Prometheus and Grafana]
 ```
 
@@ -118,17 +121,25 @@ Use `docker compose down` to keep the lab off across restarts. This removes the 
 ## Architecture
 
 ```text
-camera / light / plug / scenario -> Mosquitto -> FastAPI subscriber -> SQLite
+Docker services -> UDP receiver on lab bridge -> workspace policy -> SQLite
                                              -> offline Suricata signatures
                                              -> Random Forest + XGBoost
                                              -> per-device rate history
-FastAPI -> retained MQTT policy -> device and scenario publishers
+FastAPI -> MQTT sample requests -> device and scenario services
 FastAPI -> authenticated HTTPS dashboard / PDF / CSV
 FastAPI -> optional Telegram and chat completions provider
 FastAPI metrics <- Prometheus <- Grafana
 ```
 
 Only the API and Grafana have host bindings and a second bridge. The broker, devices, scenario publisher, Prometheus and browser tests use an internal network. The internal MQTT broker requires a dedicated password. Do not expose the broker or attach unrelated containers. Only the API handles optional external integrations. Device addresses displayed are logical lab identities. Response changes simulated publishing and ingestion, leaving host networking untouched.
+
+### Inspecting the lab network
+
+Open **Traffic & alerts → Lab packets**. Each MQTT request carries a fresh single-use ID. The receiving socket binds to the internal lab interface on UDP 38861. Haven matches the replying Compose IP and request ID to a workspace before processing a sample. A rolling window shows the last minute (up to 240 records) including payload sizes and policy decisions. No capture port is published to Windows. The monitor observes requested application datagrams, not arbitrary LAN packets.
+
+The scenario container returns one labelled record for each supported simulation. For example, a DoS rate of 1,200 packets/s describes the input to the detector. The simulator does not produce a flood. Suricata still processes offline metadata. A blocked device keeps normal samples and rejects scenario traffic. Isolation also stops regular sampling. The receiver rechecks policy inside the database transaction to reject in-flight samples. Restoration resumes sampling without reopening handled alerts. These controls apply at the Haven receiver and do not change host or router rules.
+
+**Home → Device inventory** shows recent self-reported container checks for effective user, read-only root, effective capabilities and no-new-privileges. **Live IoT devices** checks the saved connection settings for TLS and credentials without displaying any secret. These are configuration indicators, not firmware or CVE coverage. Restart the API and all simulator services together when upgrading.
 
 ## Configuration
 

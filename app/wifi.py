@@ -195,6 +195,20 @@ class Wifi:
         self.tasks={}
         self.status={}
 
+    def assess(self,blob):
+        try:
+            c=Config.model_validate_json(self.cipher.decrypt(blob))
+        except (InvalidToken,ValueError):
+            return ["Configuration unreadable · reconnect this device"]
+        notes=["TLS configured" if c.tls else "Unencrypted link · enable TLS or use a trusted gateway"]
+        if not c.secret.get_secret_value():
+            notes.append("No saved credential · review access controls")
+        elif not c.tls:
+            notes.append("Credential on a plaintext link · secure the connection before resuming")
+        else:
+            notes.append("Credential configured")
+        return notes
+
     def restore(self,space):
         with space.db() as db:
             for uid,blob in db.execute("select id,config from wifi where enabled=1"):

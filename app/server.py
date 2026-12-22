@@ -86,25 +86,9 @@ def deliver(aid, text):
             then notification else ? end where id=?""",("Telegram "+status if status!="disabled" else status,aid))
 
 
-def publish_policy(client):
-    client.publish("lab/policy",json.dumps(store.policy()),qos=1,retain=True)
-
-
-def receive(client, _, msg):
-    try:
-        if len(msg.payload)>4096:
-            return
-        if msg.topic==fleet.reply:
-            fleet.receive(msg.payload)
-            return
-        alert = store.ingest(**json.loads(msg.payload))
-        if alert:
-            publish_policy(client)
-            if not channels.state("admin")["bot"]:
-                worker.submit(deliver,*alert)
-
-    except Exception:
-        logging.exception("Could not process lab observation")
+def lab_alert(alert):
+    if not channels.state("admin")["bot"]:
+        worker.submit(deliver,*alert)
 
 
 @asynccontextmanager
@@ -121,9 +105,9 @@ async def lifespan(app):
     with store.db() as db:
         for name in workspaces.private_keys(db):
             bridge.restore(workspace(name))
-    client = connect(receive,["lab/flows",fleet.reply])
+    fleet.on_alert=lab_alert
+    client = connect(None,[])
     app.state.client = client
-    client.on_connect = lambda c,*_: (c.subscribe("lab/flows",1),c.subscribe(fleet.reply,1),publish_policy(c))
     task=asyncio.create_task(fleet.run(client))
     yield
     task.cancel()
@@ -551,6 +535,7 @@ async def remove_device(device:DeviceKind,role=Depends(editable_space)):
         for table in ("virtual","paused","actions","alerts","events"):
             db.execute(f"delete from {table} where device=?",(device,))
     fleet.active.pop((role,device),None)
+    fleet.remove(space,device)
     return {"removed":device}
 
 
@@ -633,13 +618,13 @@ def state(q: str=Query("",max_length=100), level: str="", before: int=0, page: i
         identity=db.execute("select username from docker_identity").fetchone()
     choices=CASES | PERSONAL_CASES if space.private else CASES
     cases=[case for case,(device,_) in choices.items() if device in devices]
-    return dict(**space.snapshot(q,level,before,page,response_page,since,until,danger,action,oldest,response_query),role=security.role(account),name=account,spaceId=space_id,spaces=custom,personal=space.private,accountEmail=email[0] if email else None,emailVerified=active,channels=channels.state(account),securityEmail=alerts_enabled,mailReady=configured,cases=cases,dockerId=identity[0] if identity else None,kinds={k:v[0] for k,v in DEVICES.items()},sensors=live.sensors(space,app.state.wifi.status),
+    return dict(**space.snapshot(q,level,before,page,response_page,since,until,danger,action,oldest,response_query),role=security.role(account),name=account,spaceId=space_id,spaces=custom,personal=space.private,accountEmail=email[0] if email else None,emailVerified=active,channels=channels.state(account),securityEmail=alerts_enabled,mailReady=configured,cases=cases,dockerId=identity[0] if identity else None,kinds={k:v[0] for k,v in DEVICES.items()},capture=fleet.view(space),sensors=live.sensors(space,app.state.wifi.status,app.state.wifi.assess),
                 nearby=wifi.nearby() if role!="viewer" else [],
                 connected=app.state.client.is_connected() if not space.private else None)
 
 
 @app.post("/api/run")
-def run(case: str, role=Depends(editable_space)):
+async def run(case: str, role=Depends(editable_space)):
     choices=CASES | PERSONAL_CASES if security.role(role)=="user" else CASES
     if case not in choices:
         raise HTTPException(422,"Unknown scenario")
@@ -647,11 +632,11 @@ def run(case: str, role=Depends(editable_space)):
     space=workspace(role)
     if space.policy().get(d)!="active":
         raise HTTPException(409,"Restore the device first")
-    if space.private:
-        workspaces.simulate(space,d,case)
-        return {"queued":case}
-    if app.state.client.publish("lab/run",case,qos=1).rc:
-        raise HTTPException(503,"Broker unavailable")
+    try:
+        if not await fleet.request(app.state.client,space,d,case):
+            raise HTTPException(409,"Sample rejected. Check device policy and Docker.")
+    except (TimeoutError,OSError):
+        raise HTTPException(503,"Scenario service unavailable. Check Docker.")
     return {"queued":case}
 
 
@@ -664,8 +649,6 @@ def restore_device(device: DeviceKind, role=Depends(editable_space)):
         raise HTTPException(404,"Device missing")
     except ValueError:
         raise HTTPException(409,"Only blocked or isolated devices can be restored.")
-    if not space.private:
-        publish_policy(app.state.client)
     return {"state":"active"}
 
 
@@ -683,8 +666,6 @@ def respond(aid:int, state:Literal["blocked","isolated"], role=Depends(editable_
         space.act(aid,state,role.partition(":")[0])
     except LookupError:
         raise HTTPException(404,"Alert missing")
-    if not space.private:
-        publish_policy(app.state.client)
     return {"state":state}
 
 

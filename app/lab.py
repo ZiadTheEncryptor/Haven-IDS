@@ -4,7 +4,6 @@ import os
 import random
 import re
 import time
-import uuid
 
 import paho.mqtt.client as mqtt
 from pydantic import BaseModel, Field
@@ -73,40 +72,39 @@ def connect(handler, topics):
     return client
 
 
+PORT = 38861
+
+
+def runtime_checks():
+    from pathlib import Path
+    status = dict(line.split(":",1) for line in Path("/proc/self/status").read_text().splitlines() if ":" in line)
+    return dict(nonroot=os.geteuid()!=0, readonly=bool(os.statvfs("/").f_flag & os.ST_RDONLY),
+                noCaps=int(status["CapEff"],16)==0, noPrivileges=status["NoNewPrivs"].strip()=="1")
+
+
 def main():
+    import socket
     role = os.environ["ROLE"]
-    policy = {}
     def receive(client, _, msg):
-        if role=="personal":
-            try:
-                reply,uid,d=json.loads(msg.payload)
-                if re.fullmatch(r"personal/data/[a-f0-9]{32}",reply) and re.fullmatch(r"[a-f0-9]{32}",uid) and d in DEVICES:
-                    client.publish(reply,json.dumps([uid,fixture(d).model_dump()]),qos=1)
-            except (ValueError,TypeError):
-                return
-        elif msg.topic == "lab/policy":
-            policy.update(json.loads(msg.payload))
-        elif role == "scenario":
-            case = msg.payload.decode()
-            if case in CASES:
-                send(client, CASES[case][0], case)
-
-    def send(client, device, case):
-        state = policy.get(device)
-        if state == "isolated" or (state == "blocked" and case != "Normal"):
+        if len(msg.payload)>512:
             return
-        body = dict(uid=uuid.uuid4().hex, label=case, flow=fixture(device, case).model_dump())
-        client.publish("lab/flows", json.dumps(body), qos=1)
-        print(device, case, body["uid"])
-
-    topics = ["lab/policy"] + (["lab/run"] if role == "scenario" else [])
-    if role=="personal":
-        topics=["personal/request"]
-    client = connect(receive, topics)
+        try:
+            uid,device,case = json.loads(msg.payload)
+            if not re.fullmatch("[a-f0-9]{32}",uid) or device not in DEVICES:
+                return
+            if role=="scenario":
+                if (CASES | PERSONAL_CASES).get(case,(None,))[0]!=device:
+                    return
+            elif case!="Normal" or role not in ("personal",device):
+                return
+            body = dict(uid=uid,flow=fixture(device,case).model_dump(),checks=runtime_checks())
+            with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as sock:
+                sock.sendto(json.dumps(body).encode(),("api",PORT))
+        except (ValueError,TypeError,OSError):
+            return
+    client=connect(receive,["lab/sample/"+role])
     while True:
-        if client.is_connected() and role in DEVICES:
-            send(client, role, "Normal")
-        time.sleep(4)
+        time.sleep(60)
 
 
 if __name__ == "__main__":
