@@ -5,6 +5,9 @@ from contextlib import contextmanager
 from .lab import DEVICES, CASES, PERSONAL_CASES, Flow
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS response_policy(id INTEGER PRIMARY KEY CHECK(id=1),mode TEXT NOT NULL);
+
+
 CREATE TABLE IF NOT EXISTS sensors(id TEXT PRIMARY KEY,name TEXT,transport TEXT);
 CREATE TABLE IF NOT EXISTS wifi(id TEXT PRIMARY KEY REFERENCES sensors(id) ON DELETE CASCADE,config BLOB,enabled INTEGER);
 CREATE TABLE IF NOT EXISTS readings(sensor TEXT REFERENCES sensors(id) ON DELETE CASCADE,ts REAL,payload TEXT);
@@ -23,11 +26,18 @@ CREATE TABLE IF NOT EXISTS actions(id INTEGER PRIMARY KEY, alert INTEGER REFEREN
 CREATE TABLE IF NOT EXISTS explanations(alert INTEGER REFERENCES alerts, actor TEXT, ts REAL, content TEXT);
 CREATE TABLE IF NOT EXISTS reports(actor TEXT, ts REAL);
 CREATE INDEX IF NOT EXISTS action_alert ON actions(alert);
+CREATE INDEX IF NOT EXISTS device_recent ON events(device,id DESC);
 CREATE INDEX IF NOT EXISTS recent ON alerts(device, ts);
 """
 
 
+class Connection(sqlite3.Connection):
+    """Collect high alerts for dispatch only after a successful commit."""
+
+
 class Store:
+    on_high = None
+
     def __init__(self, path, engine, auto, private=False):
         self.private = private
         self.path, self.engine, self.auto = path, engine, auto
@@ -36,7 +46,8 @@ class Store:
 
     @contextmanager
     def db(self):
-        con = sqlite3.connect(self.path, timeout=10)
+        con = sqlite3.connect(self.path, timeout=10, factory=Connection)
+        con.high=[]
         con.row_factory = sqlite3.Row
         try:
             with con:
@@ -44,6 +55,32 @@ class Store:
                 yield con
         finally:
             con.close()
+        if self.on_high:
+            for event in con.high:
+                self.on_high(*event)
+
+    def response_mode(self, db):
+        row=db.execute("select mode from response_policy where id=1").fetchone()
+        return row[0] if row else ("isolated" if self.auto else "manual")
+
+    def set_response_mode(self, mode):
+        if mode not in ("manual","blocked","isolated"):
+            raise ValueError("Invalid response policy")
+        with self.db() as db:
+            db.execute("insert or replace into response_policy values(1,?)",(mode,))
+
+    @staticmethod
+    def assess(db, device):
+        # Use only local observation metadata, never probe a network target.
+        rows=db.execute("select flow from events where device=? order by id desc limit 60",(device,))
+        flows=[json.loads(row[0]) for row in rows]
+        checks=[
+            ("Repeated rejected logins",lambda f:f.get("failures",0)>=6),
+            ("Unexpected address changes",lambda f:f.get("binding_changed")),
+            ("Denied MQTT messages",lambda f:f.get("denied")),
+            ("Unusual service activity",lambda f:f.get("ports",0)>=10),
+            ("Traffic bursts",lambda f:f.get("rate",0)>=400)]
+        return dict(samples=len(flows),signals=[title for title,test in checks if any(map(test,flows))])
 
     def policy(self):
         with self.db() as db:
@@ -110,12 +147,16 @@ class Store:
                 title = result["rule"] or ("Unusual traffic rate" if result["behavior"] else "ML anomaly")
                 db.execute("insert into alerts values(?,?,?,?,?,?,?)",
                            (aid,d,now,title,result["severity"],result["technique"],"disabled" if self.private else "pending"))
-                if self.auto and result["severity"] == "High":
-                    self.change(db,aid,d,"automatic","isolated")
+                if result["severity"] == "High":
+                    db.high.append((aid,uid,now))
+                    mode=self.response_mode(db)
+                    # Historical CSV observations should never interrupt an import.
+                    if mode!="manual" and label not in ("Suspicious","Unlabelled","Normal"):
+                        self.change(db,aid,d,"automatic",mode)
                 return aid, f'{result["severity"]} | {DEVICES[d][0]} | {title} | {result["technique"]}'
 
     def snapshot(self, query="", level="", before=0, page=None, response_page=1,
-                 since=0, until=0, danger="", action="", oldest=False):
+                 since=0, until=0, danger="", action="", oldest=False, response_query=""):
         with self.db() as db:
             devices = []
             for row in db.execute("select * from devices order by device"):
@@ -133,7 +174,7 @@ class Store:
                     if db.execute("select 1 from paused where device=?",(d,)).fetchone():
                         ip,status="Docker","paused"
                 baseline = json.loads(row["baseline"])
-                devices.append(dict(device=d,name=name,ip=ip,findings=findings,status=status,
+                devices.append(dict(assessment=self.assess(db,d),device=d,name=name,ip=ip,findings=findings,status=status,
                                     seen=row["seen"],rate=round(sum(baseline)/len(baseline),1),
                                     risk=min(100,15*len(findings)+points)))
             filters = """ from alerts a where (?=0 or a.id<?) and (?='' or a.severity=?)
@@ -159,18 +200,23 @@ class Store:
                 history += """ and x.id=(select coalesce(max(case when h.state!='active' then h.id end),max(h.id))
                               from actions h where h.alert=x.alert)"""
             params = (since,since,until,until,danger,danger,action,action)
+            if response_query:
+                history += " and (a.device||' '||a.title||' '||a.technique||' '||a.id||' '||x.actor) like ?"
+                params += ("%"+response_query+"%",)
             count = db.execute("select count(*)"+history,params).fetchone()[0]
             rpages = max(1,(count+4)//5)
             rp = min(rpages,max(1,response_page))
             order = " order by x.ts,x.id" if oldest else " order by x.ts desc,x.id desc"
             actions = [dict(r) for r in db.execute("select x.*,d.state as current,a.title,a.severity"+
                 history+order+" limit ? offset ?",params+(5 if page is not None else 20,(rp-1)*5))]
-            events = [dict(r) for r in db.execute("select e.*,a.title,a.technique,a.severity,a.notification from events e left join alerts a on a.id=e.id and not exists(select 1 from actions where alert=e.id) order by e.id desc limit 60")]
+            events = [dict(r) for r in db.execute("""select e.*,a.title,a.technique,a.severity,a.notification,
+                (select x.state from actions x where x.alert=e.id order by x.id desc limit 1) as handled from events e left join alerts a on a.id=e.id and not exists(select 1 from actions where alert=e.id) order by e.id desc limit 60""")]
             for row in events + alerts:
                 row["result"] = json.loads(row["result"])
                 if "flow" in row:
                     row["flow"] = json.loads(row["flow"])
-            return dict(devices=devices,alerts=alerts,events=events,auto=self.auto,
+            mode=self.response_mode(db)
+            return dict(devices=devices,alerts=alerts,events=events,auto=mode!="manual",responseMode=mode,
                         risk=round(sum(d["risk"] for d in devices)/max(1,len(devices))),
                         total=db.execute("select count(*) from events").fetchone()[0],
                         count=db.execute("select count(*) from alerts").fetchone()[0],

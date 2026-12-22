@@ -83,6 +83,24 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(self.s.snapshot(page=1,danger=other)["responseCount"],0)
         self.assertTrue(self.send("plug","Unauthorized MQTT","new-event"))
 
+    def test_policy_and_assessment(self):
+        sent=[]
+        self.s.on_high=lambda *event:sent.append(event)
+        self.s.set_response_mode("blocked")
+        aid,_=self.send("camera","DoS · camera")
+        self.assertEqual(sent[0][0],aid)
+        self.assertEqual(self.s.policy()["camera"],"blocked")
+        view=self.s.snapshot(page=1,response_query="DoS")
+        self.assertEqual(view["responseMode"],"blocked")
+        self.assertEqual(view["responseCount"],1)
+        self.assertEqual(self.s.snapshot(page=1,response_query="plug")["responseCount"],0)
+        self.assertIn("Traffic bursts",view["devices"][0]["assessment"]["signals"])
+        with self.assertRaises(RuntimeError):
+            with self.s.db() as db:
+                db.high.append((123,"rollback",0))
+                raise RuntimeError()
+        self.assertEqual(len(sent),1)
+
     def test_evaluation(self):
         self.assertEqual(metrics([1,0,0,1],[1,0,1,0])["F1"],.5)
         self.assertEqual(metrics([],[])["FPR"],0)

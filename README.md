@@ -102,7 +102,7 @@ The server generates a self-signed certificate covering both addresses and local
 
 Enable Docker Desktop at Windows sign-in on each new PC. After the first Compose startup the nine lab containers use `restart: always`. Docker starts them again when its engine restarts. The test browser stays off.
 
-A Windows Startup shortcut can open Haven-Start.html in the browser at sign-in. It uses no command shell. The page opens the local dashboard when the browser can reach it. If certificate checks prevent a direct probe it waits 20 seconds after the local Grafana icon loads, or two minutes overall, then opens the dashboard. Browser certificate checks and manual login still apply. On a new PC, put a shortcut to Haven-Start.html in the Windows Startup folder. Keep the file in place.
+For Chrome at sign-in, create a Windows Startup shortcut targeting chrome.exe with the full path to Haven-Start.html as its quoted argument. It uses no command shell. The page opens the local dashboard when the browser can reach it. If certificate checks prevent a direct probe it waits 20 seconds after the local Grafana icon loads, or two minutes overall, then opens the dashboard. Browser certificate checks and manual login still apply. On a new PC, put a shortcut to Haven-Start.html in the Windows Startup folder. Keep the file in place.
 
 Use `docker compose down` to keep the lab off across restarts. This removes the containers and preserves the named volumes. Run `docker compose up -d --wait` once to restore automatic startup. A manual container stop lasts until the engine restarts. The dashboard is unavailable while the PC sleeps or Docker is closed.
 
@@ -236,3 +236,10 @@ docker compose up -d --wait
 ```
 
 Login allows 15 attempts per account per ten minutes, resetting the account counter after successful login. The installation also permits 100 login requests and ten registrations per ten minutes. The internal MQTT broker requires credentials and has no host port.
+
+### Monitoring and response controls
+
+- In Settings, expand Verify email to see how verification enables password resets. Verified users can opt in to [high severity email notifications](MAIL.md).
+- On Traffic & alerts, choose the high severity response for the selected workspace. The default is manual unless the discussion lab has AUTO_ISOLATE enabled. Automatic blocking and isolation apply to new lab scenarios. CSV imports remain reviewable and never alter device policy automatically.
+- Device inventory distinguishes static lab findings from warning patterns in the most recent 60 stored observations for each device. These checks review metadata and do not inspect firmware or probe physical devices. PDF reports include the assessment.
+- Explain alert summarizes the actual model scores and baseline deviation locally. An external chat model remains optional for the discussion lab. Search Response log by device, alert, technique or actor. The dashboard keeps handled alerts out of the pending queue.

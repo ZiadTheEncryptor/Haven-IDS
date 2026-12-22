@@ -59,7 +59,10 @@ table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:9px;bord
 #emailSettings summary{color:var(--mint);padding:5px}
 #emailSettings form{margin:10px auto;width:min(100%,470px);padding:16px}
 #settingsForgot{margin:4px 0 0;padding:6px 0;text-align:right;color:var(--mint);background:transparent;border:0}
-#verifyBanner{margin-bottom:16px;color:var(--mint);max-width:100%}
+#policyControls{margin-bottom:14px;flex-wrap:wrap}
+#policyControls small,#securityPrefs p{color:var(--mute)}
+#securityPrefs{padding:10px 0}
+#securityPrefs p{margin:4px 0;font-size:13px}
 #forgotHint{overflow-wrap:anywhere}
 #forgot,#backLogin,#switchAuth{background:transparent;border:0;color:var(--mint);margin-top:8px}
 #personal{margin-bottom:16px}

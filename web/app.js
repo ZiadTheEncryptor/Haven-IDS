@@ -292,7 +292,7 @@ function clearPassForm(){
 function beginRecovery(){
   if(!state.emailVerified){
     $('addressDetails').open=true
-    $('settingsStatus').textContent='Verify your account email first, then request a password reset code.'
+    $('settingsStatus').textContent=''
     return
   }
   clearPassForm()
@@ -347,9 +347,25 @@ $('deliveryForm').onsubmit=async e=>{
   }catch(err){error.textContent=err.message}
   finally{button.disabled=false;$('mailKey').value=$('mailConfirm').value=''}
 }
-$('verifyBanner').onclick=()=>{
-  $('settings').click()
-  $('addressDetails').open=true
+$('securityEmail').onchange=async e=>{
+  const input=e.target
+  input.disabled=true
+  try{
+    await api('security-email?enabled='+input.checked,{})
+    await refresh()
+    $('settingsStatus').textContent=state.securityEmail?'High severity emails enabled.':'High severity emails off.'
+  }catch(error){input.checked=state.securityEmail;$('settingsStatus').textContent=error.message}
+  finally{input.disabled=false}
+}
+$('highPolicy').onchange=async e=>{
+  const input=e.target
+  input.disabled=true
+  try{
+    await api('response-policy?mode='+input.value,{})
+    await refresh()
+    toast('Response policy saved for this workspace')
+  }catch(error){input.value=state.responseMode;toast(error.message)}
+  finally{input.disabled=false}
 }
 let emailStep='',emailTicket='',emailRevision=0
 function emailStage(step){
@@ -363,7 +379,7 @@ function emailStage(step){
   $('emailCaption').textContent=step==='add'?'Email':'New email'
   $('restartEmail').hidden=step!=='verify'&&step!=='save'&&step!=='activate'
   $('emailHint').textContent={
-    add:'Enter your email to receive a verification code.',
+    add:'Verify your email to enable password resets. Enter your email to receive a verification code.',
     activate:'Enter the 8-digit code sent to '+$('bindAddress').value+'. It expires in 10 minutes.',
     request:'Confirm your password to send a code to your current email.',
     verify:'Enter the code sent to your current email. It expires in 10 minutes.',
@@ -473,9 +489,9 @@ function dateBoundary(id,next=false){
 }
 function logParams(){
   return {since:dateBoundary('logFrom'),until:dateBoundary('logTo',true),
-    danger:$('logDanger').value,action:$('logAction').value,oldest:$('logSort').value==='old'}
+    response_query:$('logSearch').value,danger:$('logDanger').value,action:$('logAction').value,oldest:$('logSort').value==='old'}
 }
-$('logFilters').onchange=()=>{response_page=1;refresh()}
+$('logSearch').oninput=$('logFilters').onchange=()=>{response_page=1;refresh()}
 $('logClear').onclick=()=>{
   for(const el of $('logFilters').querySelectorAll('select,input'))el.value=''
   $('logSort').value='new'
@@ -536,7 +552,7 @@ function checkRun(s){
   }
   runWatch.event=e
   $('trafficDevice').value=e.device
-  $('scenarioText').textContent=e.label+' · '+e.flow.rate.toFixed(1)+' packets/s · '+(e.title?e.severity+' alert #'+e.id:'No alert raised')
+  $('scenarioText').textContent=e.label+' · '+e.flow.rate.toFixed(1)+' packets/s · '+(e.title?e.severity+' alert #'+e.id:e.handled?'Alert #'+e.id+' · '+e.handled+' · See Response log':'No alert raised')
   $('scenarioReview').hidden=!e.title
   $('scenarioReview').onclick=()=>reviewAlert(e)
 }
@@ -622,8 +638,11 @@ function render(s){
   $('linkedNotice').textContent=s.accountEmail?'Account email · '+s.accountEmail:'No account email yet'
   $('delivery').hidden=s.role!=='admin'
   $('deliveryTitle').textContent=s.mailReady?'Google Apps Script · Connected':'Set up Google Apps Script email delivery'
-  $('verifyBanner').hidden=!s.accountEmail||s.emailVerified
-  $('addressTitle').textContent=s.emailVerified?'Change email':s.accountEmail?'Verify email':'Account email'
+  $('securityPrefs').hidden=s.role==='viewer'||!s.emailVerified||!s.mailReady
+  $('securityEmail').checked=!!s.securityEmail
+  $('policyControls').hidden=s.role==='viewer'||s.spaceId==='empty'
+  if(document.activeElement!==$('highPolicy')||$('highPolicy').disabled)$('highPolicy').value=s.responseMode||'manual'
+  $('addressTitle').textContent=s.emailVerified?'Change email':'Verify email'
   if(s.accountEmail)$('linkedNotice').textContent=(s.emailVerified?'Verified · ':'Not verified · ')+s.accountEmail
   renderSpaces(s)
   state=s
@@ -655,6 +674,7 @@ function render(s){
     <p>Risk ${d.risk} / 100</p><progress value="${d.risk}" max="100"></progress>
     <p>${d.findings.length?'Lab findings · '+d.findings.join(' / '):'Risk based on your alerts'}</p>
     ${s.role!=='viewer'&&['blocked','isolated'].includes(d.status)?'<button data-restore="'+d.device+'">Restore device</button>':''}
+    <p>Assessment · ${d.assessment.samples} recent samples<br>${d.assessment.signals.join(' · ')||'No warning patterns observed'}</p>
     ${d.ip==='Docker'&&d.status!=='paused'?'<button data-stop="'+d.device+'">Stop Docker device</button>':''}
     ${s.personal&&s.role!=='viewer'?'<button data-remove="'+d.device+'">Remove device</button>':''}</div>`).join('')||'<p class="empty">No network flows yet</p>'
   $('labDevices').innerHTML=$('devices').innerHTML
@@ -799,7 +819,7 @@ $('alerts').onclick=e=>{
 function reviewAlert(a){
   const r=a.result
   $('details').innerHTML=`<small>ALERT #${a.id}</small><h2>${a.title} · ${a.device}</h2>
-    <p>${a.severity} · MITRE ATT&CK ${a.technique} · Telegram ${a.notification}</p>
+    <p>${a.severity} · MITRE ATT&CK ${a.technique} · Notification: ${a.notification}</p>
     <p>Suricata · ${r.rule||'No match'}<br>Random Forest ${pct(r.RF)} · XGBoost ${pct(r.XGB)} · ML ${r.ML?'positive':'negative'}
     <br>Deviation ${r.deviation} standard deviations · ${r.behavior?'unusual':'within range'}</p>
     <button id="explain">Explain alert</button><p id="answer"></p>

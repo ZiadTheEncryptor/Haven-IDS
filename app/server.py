@@ -1,4 +1,6 @@
 import csv
+import sqlite3
+from pathlib import Path
 import re
 from weakref import WeakValueDictionary
 import httpx
@@ -32,10 +34,35 @@ worker = ThreadPoolExecutor(max_workers=1)
 fleet = live.Fleet()
 
 
+def email_alert(owner,path,aid,uid,ts):
+    try:
+        result=recovery.notify_high(store,app.state.wifi.cipher,owner,aid,ts)
+        if result=="off":
+            return
+        # A workspace or device can disappear while delivery is in progress.
+        db=sqlite3.connect(Path(path).as_uri()+"?mode=rw",uri=True,timeout=10)
+        try:
+            with db:
+                db.execute("""update alerts set notification='email '||?
+                    where id=? and exists(select 1 from events where id=? and uid=?)""",(result,aid,aid,uid))
+        finally:
+            db.close()
+    except Exception:
+        logging.warning("Security notification unavailable")
+
+
+def enable_dispatch(space,owner):
+    if space.on_high is None:
+        path=space.path
+        space.on_high=lambda *event:worker.submit(email_alert,owner,path,*event)
+    return space
+
+
 def deliver(aid, text):
     status = services.notify(text)
     with store.db() as db:
-        db.execute("update alerts set notification=? where id=?",(status,aid))
+        db.execute("""update alerts set notification=case when notification like 'email %'
+            then notification else ? end where id=?""",("Telegram "+status if status!="disabled" else status,aid))
 
 
 def publish_policy(client):
@@ -63,6 +90,7 @@ async def lifespan(app):
         pending=db.execute("select owner,id from pending_space_deletion").fetchall()
     for owner,uid in pending:
         workspaces.purge(store,ROOT,owner,uid)
+    enable_dispatch(store,"admin")
     fleet.load(store,ROOT,engine)
     bridge=wifi.Wifi(ROOT)
     app.state.wifi=bridge
@@ -365,7 +393,7 @@ async def delete_space(uid:str,data:DeleteSpace,role=Depends(editable_space)):
 
 
 def workspace(name):
-    return store if name=="admin" else workspaces.personal(ROOT,engine,name)
+    return store if name=="admin" else enable_dispatch(workspaces.personal(ROOT,engine,name),name.partition(":")[0])
 
 
 @app.post("/api/wifi/scan")
@@ -541,27 +569,40 @@ def upload(data:Upload, role=Depends(editable_space)):
     return workspaces.upload(workspace(role),data.csv)
 
 
+@app.post("/api/security-email")
+def security_email(enabled:bool,name=Depends(security.operator)):
+    recovery.enable_alerts(store,name,enabled)
+    return {"enabled":enabled}
+
+
+@app.post("/api/response-policy")
+def response_policy(mode:Literal["manual","blocked","isolated"],role=Depends(editable_space)):
+    workspace(role).set_response_mode(mode)
+    return {"mode":mode}
+
+
 @app.get("/api/state")
 def state(q: str=Query("",max_length=100), level: str="", before: int=0, page: int=1, response_page: int=1,
           since: int=0, until: int=0, danger: Literal["","High","Medium","Low"]="",
-          action: str="", oldest: bool=False, role=Depends(selected_space)):
+          action: str="", oldest: bool=False, response_query: str=Query("",max_length=100), role=Depends(selected_space)):
     account,_,space_id=role.partition(":")
     space_id=space_id or ("discussion" if role=="admin" else "personal")
     with store.db() as db:
         custom=workspaces.listing(db,account)
         email=db.execute("select email from recovery where name=?",(account,)).fetchone()
         active=recovery.verified(db,account)
+        alerts_enabled=recovery.alert_enabled(db,account)
         configured=bool(db.execute("select 1 from mail_delivery").fetchone())
     if space_id=="empty":
         return dict(name=account,role=security.role(account),spaceId="empty",spaces=custom,
-                    accountEmail=email[0] if email else None,emailVerified=active,mailReady=configured,kinds={})
+                    accountEmail=email[0] if email else None,emailVerified=active,securityEmail=alerts_enabled,mailReady=configured,kinds={})
     space=workspace(role)
     devices=space.policy()
     with space.db() as db:
         identity=db.execute("select username from docker_identity").fetchone()
     choices=CASES | PERSONAL_CASES if space.private else CASES
     cases=[case for case,(device,_) in choices.items() if device in devices]
-    return dict(**space.snapshot(q,level,before,page,response_page,since,until,danger,action,oldest),role=security.role(account),name=account,spaceId=space_id,spaces=custom,personal=space.private,accountEmail=email[0] if email else None,emailVerified=active,mailReady=configured,cases=cases,dockerId=identity[0] if identity else None,kinds={k:v[0] for k,v in DEVICES.items()},sensors=live.sensors(space,app.state.wifi.status),
+    return dict(**space.snapshot(q,level,before,page,response_page,since,until,danger,action,oldest,response_query),role=security.role(account),name=account,spaceId=space_id,spaces=custom,personal=space.private,accountEmail=email[0] if email else None,emailVerified=active,securityEmail=alerts_enabled,mailReady=configured,cases=cases,dockerId=identity[0] if identity else None,kinds={k:v[0] for k,v in DEVICES.items()},sensors=live.sensors(space,app.state.wifi.status),
                 nearby=wifi.nearby() if role!="viewer" else [],
                 connected=app.state.client.is_connected() if not space.private else None)
 
@@ -619,7 +660,7 @@ def respond(aid:int, state:Literal["blocked","isolated"], role=Depends(editable_
 @app.post("/api/explain/{aid}")
 def explain(aid:int, role=Depends(selected_space)):
     with workspace(role).db() as db:
-        row = db.execute("select * from alerts where id=?",(aid,)).fetchone()
+        row = db.execute("select a.*,e.result,e.flow from alerts a join events e on a.id=e.id where a.id=?",(aid,)).fetchone()
         if not row:
             raise HTTPException(404,"Alert missing")
         text = services.explain(row,external=role=="admin")

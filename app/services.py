@@ -1,4 +1,5 @@
 import os
+import json
 import logging
 from io import BytesIO
 from datetime import datetime, timezone
@@ -39,7 +40,21 @@ def explain(row, external=True):
             return "AI · "+r.json()["choices"][0]["message"]["content"][:1400]
         except Exception:
             logging.warning("Explanation provider unavailable")
-    return "Local summary · "+reasons[title]+" Review recent activity before deciding whether to isolate it."
+    summary="Local summary · "+reasons[title]
+    if "result" in row.keys():
+        result=json.loads(row["result"])
+        flow=json.loads(row["flow"])
+        votes=sum(result[k]>=.85 for k in ("RF","XGB"))
+        summary+=f" {votes} of 2 models crossed the 85% threshold (Random Forest {result['RF']:.1%}, XGBoost {result['XGB']:.1%})."
+        if result["behavior"]:
+            summary+=f" The observed rate was {flow['rate']:.1f} packets/s, {result['deviation']:.1f} standard deviations from baseline."
+        summary+=" "+{"Brute force":"Check who attempted to sign in and review access controls.",
+            "Unauthorized MQTT":"Review the publisher and topic permissions.",
+            "ARP spoofing":"Check whether the address change was expected.",
+            "DoS":"Compare the burst with planned activity before isolating the device.",
+            "Port scanning":"Check whether a scheduled inventory job explains this activity."}.get(title,
+            "Compare this reading with the device’s normal activity.")
+    return summary
 
 
 def report(state, evaluation):
@@ -51,7 +66,7 @@ def report(state, evaluation):
         c.rect(0,755,595,87,fill=1,stroke=0)
         c.setFillColorRGB(1,1,1)
         c.setFont("Helvetica-Bold",18)
-        c.drawString(36,795,"Smart Home IDS   /   Lab security report")
+        c.drawString(36,795,"Haven   /   Smart Home IDS security report")
         c.setFont("Helvetica",10)
         c.drawString(36,774,datetime.now(timezone.utc).strftime("%d %b %Y   %H:%M UTC"))
         c.setFillColorRGB(.05,.13,.19)
@@ -69,6 +84,11 @@ def report(state, evaluation):
     line(f"Home risk {state['risk']}/100    |    {state['total']} observations    |    {state['count']} alerts")
     for d in state["devices"]:
         line(f"{d['name']}   /   {d['status']}   /   Risk {d['risk']}   /   "+", ".join(d["findings"]))
+        check=d.get("assessment")
+        if check:
+            line(f"   Last {check['samples']} samples: {len(check['signals'])} observed warning patterns")
+            for signal in check["signals"]:
+                line("   - "+signal)
     line(" ")
     line(("Workspace" if "private" in evaluation else "Synthetic")+" evaluation    /    Precision     Recall     F1     FPR")
     for name, m in evaluation["lab"]["All"].items():

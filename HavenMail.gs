@@ -28,7 +28,10 @@ function doPost(e) {
     if (!Number.isInteger(ts) || Math.abs(ts-now)>120 || !/^[a-f0-9]{32}$/.test(nonce)) throw Error();
     if (MailApp.getRemainingDailyQuota()<1) throw Error();
     if (kind==='check') return reply_({ok:true,nonce});
+    const alert = kind==='alert';
+    if (alert && MailApp.getRemainingDailyQuota()<=20) throw Error();
     const templates = new Map([
+      ['alert', [/^(TEST|[1-9][0-9]{0,18})$/, 'Haven high severity alert'+(code==='TEST'?' (test)':''),0]],
       ['verify', [/^\d{8}$/, 'Verify your Haven email',10]],
       ['change', [/^[A-F0-9]{10}$/, 'Confirm your Haven email change',10]],
       ['settings', [/^[A-F0-9]{12}$/, 'Reset your Haven password',15]],
@@ -40,18 +43,20 @@ function doPost(e) {
     const lock = LockService.getScriptLock();
     lock.waitLock(5000);
     try {
-      const log = JSON.parse(props.getProperty('OUTBOX') || '[]').filter(r=>r[0]>now-86400);
+      const bucket = alert?'ALERT_OUTBOX':'OUTBOX';
+      const log = JSON.parse(props.getProperty(bucket) || '[]').filter(r=>r[0]>now-86400);
       const dest = Utilities.base64Encode(Utilities.computeHmacSha256Signature(to,key)).slice(0,24);
       const recent = log.filter(r=>r[2]===dest);
-      if (log.length>=60 || recent.length>=6 || recent.some(r=>now-r[0]<60) ||
+      if (log.length>=(alert?15:60) || recent.length>=(alert?3:6) || recent.some(r=>now-r[0]<(alert?600:60)) ||
           log.some(r=>r[1]===nonce)) throw Error();
       log.push([now,nonce,dest]);
-      props.setProperty('OUTBOX',JSON.stringify(log));
+      props.setProperty(bucket,JSON.stringify(log));
     } finally {
       lock.releaseLock();
     }
     MailApp.sendEmail({to,subject,name:'Haven',
-      body:subject+'. Enter this code in Haven within '+minutes+' minutes.\n\n'+code+
+      body:alert?(code==='TEST'?'This is a Haven delivery test. No incident occurred.':
+        'Haven recorded a high severity alert (#'+code+'). Open Haven and check Alerts or Response log. This message contains no login links.'):subject+'. Enter this code in Haven within '+minutes+' minutes.\n\n'+code+
         '\n\nNever share this code. If you did not request it, ignore this email.'});
     return reply_({ok:true,nonce});
   } catch (_) {

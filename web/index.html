@@ -88,6 +88,10 @@
 <dialog id="emailSettings" aria-labelledby="settingsTitle">
 <div class="row"><h2 id="settingsTitle">Settings</h2><i></i><button id="closeSettings">Close ×</button></div>
 <p id="settingsStatus" role="status"></p>
+<div id="securityPrefs" hidden>
+<label class="reveal"><input type="checkbox" id="securityEmail"> Email high severity alerts</label>
+<p>For all your workspaces. Up to three messages per day to your verified email.</p>
+</div>
 <details id="passwordDetails" name="account">
 <summary>Change password</summary>
 <form id="changePassword">
@@ -134,7 +138,7 @@
 <button class="primary">Verify and save</button><p role="alert" class="High"></p>
 </form></details>
 </dialog>
-<button id="verifyBanner" hidden>Verify your email to enable password resets →</button>
+
 
 <div data-page="home"><div class="grid" id="kpis"></div>
 
@@ -224,6 +228,9 @@
 <section><h2>Lab devices</h2><i></i><a href="#traffic">View traffic &amp; alerts →</a></section>
 <div class="grid" id="labDevices"></div></div>
 <div data-page="traffic" hidden>
+<section id="policyControls" hidden><label for="highPolicy">High severity response</label>
+<select id="highPolicy"><option value="manual">Ask me first</option><option value="blocked">Block simulated source</option><option value="isolated">Isolate device</option></select>
+<small>New scenarios in this workspace only. CSV imports stay manual.</small></section>
 <section id="simulate"><b>Simulation</b><select id="case" aria-label="Scenario"></select><button class="primary" id="run">Run scenario</button></section>
 <div id="scenarioResult" role="status" hidden><b id="scenarioText"></b><button id="scenarioReview" hidden>Review alert</button></div>
 <article><section><h2>Traffic rate</h2><i></i><select id="trafficDevice" aria-label="Traffic by device"></select></section>
@@ -236,6 +243,7 @@
 <div data-page="responses" hidden><h2>Response log</h2>
 <p>One row per alert. Filters apply to the latest response. Restore devices from Device inventory. History includes device restores.</p>
 <section id="logFilters">
+<label>Search<input id="logSearch" type="search" maxlength="100" placeholder="Device, alert or ID"></label>
 <label>From<input type="date" id="logFrom"></label>
 <label>Through<input type="date" id="logTo"></label>
 <label>Danger<select id="logDanger"><option value="">All levels</option><option>High</option><option>Medium</option><option>Low</option></select></label>

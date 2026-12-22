@@ -158,6 +158,28 @@ class RecoveryTests(unittest.TestCase):
         security.register(self.store,"test",self.password,self.email)
         self.exercise("test",{})
 
+    def test_security_emails(self):
+        with self.store.db() as db:
+            recovery.bind(db,"admin",self.email)
+        with self.assertRaises(HTTPException):
+            recovery.enable_alerts(self.store,"admin",True)
+        self.activate("admin",self.email)
+        recovery.enable_alerts(self.store,"admin",True)
+        start=int(recovery.time.time())+1
+        def notify(i):
+            with patch("app.recovery.time.time",return_value=start+i):
+                return recovery.notify_high(self.store,self.cipher,"admin",17,start+i)
+        self.assertEqual(notify(-10),"off")
+        self.assertEqual(notify(0),"sent")
+        self.assertEqual(notify(1),"limited")
+        self.assertEqual(notify(600),"sent")
+        self.assertEqual(notify(1200),"sent")
+        self.assertEqual(notify(1800),"limited")
+        self.assertEqual(self.smtp.call_count,3)
+        self.assertEqual(self.smtp.call_args.args[2:],(self.email,"alert","17"))
+        recovery.enable_alerts(self.store,"admin",False)
+        self.assertEqual(notify(86401),"off")
+
     def test_existing_admin(self):
         with self.store.db() as db:
             recovery.bind(db,"admin",self.email)

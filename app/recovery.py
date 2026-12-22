@@ -11,6 +11,9 @@ from fastapi import HTTPException
 from cryptography.fernet import InvalidToken
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS security_mail(name TEXT PRIMARY KEY,recipient BLOB NOT NULL,enabled_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS security_sends(account BLOB,recipient BLOB,sent INTEGER);
+
 CREATE TABLE IF NOT EXISTS recovery(name TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE COLLATE NOCASE,
     reset_hash BLOB UNIQUE, expires INTEGER, requested INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS builtin_passwords(name TEXT PRIMARY KEY, salt BLOB, password_hash BLOB);
@@ -50,6 +53,7 @@ def change_email(db,name,email):
     previous=db.execute("select email from recovery where name=?",(name,)).fetchone()
     if previous and previous[0]==email:
         raise HTTPException(422,"Enter a different email address.")
+    db.execute("delete from security_mail where name=?",(name,))
     db.execute("delete from activation where name=?",(name,))
     db.execute("delete from settings_resets where name=?",(name,))
     db.execute("delete from email_changes where name=?",(name,))
@@ -120,6 +124,53 @@ def configure(store,cipher,deployment,secret):
 def verified(db,name):
     return bool(db.execute("""select 1 from verified_email v join recovery r
         on v.name=r.name and v.email=r.email where r.name=?""",(name,)).fetchone())
+
+
+def alert_address(db,name):
+    if not verified(db,name):
+        return None
+    return db.execute("select email from recovery where name=?",(name,)).fetchone()[0]
+
+
+def enable_alerts(store,name,enabled):
+    with store.db() as db:
+        db.execute("begin immediate")
+        db.execute("delete from security_mail where name=?",(name,))
+        if enabled:
+            email=alert_address(db,name)
+            if not email or not db.execute("select 1 from mail_delivery").fetchone():
+                raise HTTPException(409,"A verified account email and configured delivery are required.")
+            db.execute("insert into security_mail values(?,?,?)",(name,fingerprint(email),time.time()))
+
+
+def alert_enabled(db,name,ts=None):
+    email=alert_address(db,name)
+    return bool(email and db.execute("select 1 from security_mail where name=? and recipient=? and enabled_at<=?",
+                (name,fingerprint(email),time.time() if ts is None else ts)).fetchone())
+
+
+def notify_high(store,cipher,name,aid,ts):
+    now=int(time.time())
+    with store.db() as db:
+        db.execute("begin immediate")
+        config=db.execute("select config from mail_delivery").fetchone()
+        if not config or not alert_enabled(db,name,ts):
+            return "off"
+        email=alert_address(db,name)
+        account,recipient=fingerprint(name),fingerprint(email)
+        db.execute("delete from security_sends where sent<=?",(now-86400,))
+        total,count,last=db.execute("""select count(*),sum(account=? or recipient=?),
+            max(case when account=? or recipient=? then sent end) from security_sends""",
+            (account,recipient,account,recipient)).fetchone()
+        if total>=15 or (count or 0)>=3 or (last is not None and now-last<600):
+            return "limited"
+        db.execute("insert into security_sends values(?,?,?)",(account,recipient,now))
+    try:
+        deployment,secret=json.loads(cipher.decrypt(config[0]))
+        deliver(deployment,secret,email,"alert",str(aid))
+        return "sent"
+    except (httpx.HTTPError,InvalidToken,ValueError):
+        return "failed"
 
 
 def activate_request(store,cipher,name,session,email,ticket=""):
