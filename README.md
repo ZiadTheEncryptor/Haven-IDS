@@ -11,7 +11,7 @@
 1. **Observe** the camera, light and plug publishing flow summaries over MQTT.
 2. **Simulate** a camera traffic spike in *Traffic & alerts*. Haven adds a labelled observation inside the lab.
 3. **Investigate** the alert using the matched rule, device baseline and model scores.
-4. **Respond** by isolating the simulated camera. Open *Response log → Change response* to restore it. History keeps the earlier decision.
+4. **Respond** by isolating the simulated camera. Open *Home → Device inventory → Restore device* to restore it. History keeps the earlier decision.
 
 ![Alert review in a disposable demonstration account](showcase/alert-preview.png)
 
@@ -110,7 +110,7 @@ Use `docker compose down` to keep the lab off across restarts. This removes the 
 
 1. Allow four seconds for device heartbeats. Show the three cards, baseline rates, simulated findings, home risk and live chart.
 2. Run **DoS · camera**. A single labelled observation represents the incident. Review the newest High alert, Suricata result, ATT&CK reference, model probabilities and baseline deviation.
-3. Select **Explain alert**, then **Isolate**. Watch the camera timestamp stop while other devices continue. Open **Response log → Change response → Restore**. Show the action log.
+3. Select **Explain alert**, then **Isolate**. Watch the camera timestamp stop while other devices continue. Open **Home → Device inventory → Restore device**. Show the action log.
 4. Run **Unauthorized MQTT**. Block the lab IP. Normal telemetry continues while the fixture source is rejected for that device. Restore it before replaying.
 5. Search by device or technique, change severity, export PDF and Labels. Use Evaluation to compare methods and switch to CICIoT2023. Explain why the controlled fixtures favor the rules and why public results differ.
 6. Show the three Grafana panels. Use [the recorded demonstration](showcase/walkthrough.webm) as a backup.
@@ -128,7 +128,7 @@ FastAPI -> optional Telegram and chat completions provider
 FastAPI metrics <- Prometheus <- Grafana
 ```
 
-Only the API and Grafana have host bindings and a second bridge. The broker, devices, scenario publisher, Prometheus and browser tests use an internal network. MQTT is anonymous within this trusted lab. Do not expose the broker or attach unrelated containers. Only the API handles optional external integrations. Device addresses displayed are logical lab identities. Response changes simulated publishing and ingestion, leaving host networking untouched.
+Only the API and Grafana have host bindings and a second bridge. The broker, devices, scenario publisher, Prometheus and browser tests use an internal network. The internal MQTT broker requires a dedicated password. Do not expose the broker or attach unrelated containers. Only the API handles optional external integrations. Device addresses displayed are logical lab identities. Response changes simulated publishing and ingestion, leaving host networking untouched.
 
 ## Configuration
 
@@ -154,7 +154,7 @@ Run browser tests with active devices, default settings and external integration
 
 - If Docker is unreachable, start Docker Desktop and verify `docker version` shows a Linux server. Enable Ubuntu under Resources → WSL Integration.
 - For a port conflict free 443, 8443 or 3000, or change only the host port in compose.yaml. Use the corresponding URL.
-- If the dashboard is empty, check broker logs, wait for subscriptions and restore isolated devices from their alert. An active device without telemetry for 15 seconds appears offline.
+- If the dashboard is empty, check broker logs, wait for subscriptions and restore isolated devices from Device inventory. An active device without telemetry for 15 seconds appears offline.
 - A restart invalidates JWTs. Sign in again. After a source change rebuild api and run Compose up again. If a provider fails check the environment values and network access without printing secrets.
 - This prototype keeps local history until removed by the operator. Shut it down when the demonstration is finished to avoid continuous database growth.
 
@@ -221,7 +221,7 @@ Use the three-line menu beside Haven to switch pages.
 - **Home** shows risk, observation totals, Wi-Fi connections and device inventory.
 - **Private lab** manages Docker devices, CSV imports. Switch from Discussion lab to a private workspace to add devices.
 - **Traffic & alerts** runs scenarios and compares the latest packet rate with the usual rate. Filtering the chart selects one device within the newest 60 readings. Alerts lists only items awaiting a response. Pages show five alerts, highest severity first and newest first on ties.
-- **Response log** shows up to five alerts per page, each with its latest response. History shows all changes to that alert, newest first. Filter by local response date, alert type and action. Sort newest or oldest first. Change response applies a new device state and preserves earlier actions. Restore returns the device to active policy. Controls apply to the lab, not a physical network firewall.
+- **Response log** shows up to five alerts per page, each with its latest response. History shows all changes to that alert, newest first. Filter by local response date, danger level and action. Sort newest or oldest first. Change response applies a new device state and preserves earlier actions. Use Restore device in Home or Private lab for blocked or isolated devices. This records the restoration in History without reopening the alert or replacing its response. Controls apply to the lab, not a physical network firewall.
 
 ### Updating a previous installation
 

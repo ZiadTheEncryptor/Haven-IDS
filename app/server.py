@@ -542,8 +542,8 @@ def upload(data:Upload, role=Depends(editable_space)):
 
 
 @app.get("/api/state")
-def state(q: str=Query("",max_length=100), level: str="", before: int=0, page: int | None=None, response_page: int=1,
-          since: int=0, until: int=0, alert_type: str=Query("",max_length=120),
+def state(q: str=Query("",max_length=100), level: str="", before: int=0, page: int=1, response_page: int=1,
+          since: int=0, until: int=0, danger: Literal["","High","Medium","Low"]="",
           action: str="", oldest: bool=False, role=Depends(selected_space)):
     account,_,space_id=role.partition(":")
     space_id=space_id or ("discussion" if role=="admin" else "personal")
@@ -561,7 +561,7 @@ def state(q: str=Query("",max_length=100), level: str="", before: int=0, page: i
         identity=db.execute("select username from docker_identity").fetchone()
     choices=CASES | PERSONAL_CASES if space.private else CASES
     cases=[case for case,(device,_) in choices.items() if device in devices]
-    return dict(**space.snapshot(q,level,before,page,response_page,since,until,alert_type,action,oldest),role=security.role(account),name=account,spaceId=space_id,spaces=custom,personal=space.private,accountEmail=email[0] if email else None,emailVerified=active,mailReady=configured,cases=cases,dockerId=identity[0] if identity else None,kinds={k:v[0] for k,v in DEVICES.items()},sensors=live.sensors(space,app.state.wifi.status),
+    return dict(**space.snapshot(q,level,before,page,response_page,since,until,danger,action,oldest),role=security.role(account),name=account,spaceId=space_id,spaces=custom,personal=space.private,accountEmail=email[0] if email else None,emailVerified=active,mailReady=configured,cases=cases,dockerId=identity[0] if identity else None,kinds={k:v[0] for k,v in DEVICES.items()},sensors=live.sensors(space,app.state.wifi.status),
                 nearby=wifi.nearby() if role!="viewer" else [],
                 connected=app.state.client.is_connected() if not space.private else None)
 
@@ -583,6 +583,20 @@ def run(case: str, role=Depends(editable_space)):
     return {"queued":case}
 
 
+@app.post("/api/device/restore")
+def restore_device(device: DeviceKind, role=Depends(editable_space)):
+    space=workspace(role)
+    try:
+        space.restore_device(device,role.partition(":")[0])
+    except LookupError:
+        raise HTTPException(404,"Device missing")
+    except ValueError:
+        raise HTTPException(409,"Only blocked or isolated devices can be restored.")
+    if not space.private:
+        publish_policy(app.state.client)
+    return {"state":"active"}
+
+
 @app.get("/api/response/{aid}/history")
 def response_history(aid:int, role=Depends(selected_space)):
     with workspace(role).db() as db:
@@ -591,7 +605,7 @@ def response_history(aid:int, role=Depends(selected_space)):
 
 
 @app.post("/api/response/{aid}")
-def respond(aid:int, state:Literal["blocked","isolated","active"], role=Depends(editable_space)):
+def respond(aid:int, state:Literal["blocked","isolated"], role=Depends(editable_space)):
     space=workspace(role)
     try:
         space.act(aid,state,role.partition(":")[0])

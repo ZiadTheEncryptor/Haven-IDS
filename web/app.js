@@ -473,7 +473,7 @@ function dateBoundary(id,next=false){
 }
 function logParams(){
   return {since:dateBoundary('logFrom'),until:dateBoundary('logTo',true),
-    alert_type:$('logType').value,action:$('logAction').value,oldest:$('logSort').value==='old'}
+    danger:$('logDanger').value,action:$('logAction').value,oldest:$('logSort').value==='old'}
 }
 $('logFilters').onchange=()=>{response_page=1;refresh()}
 $('logClear').onclick=()=>{
@@ -654,6 +654,7 @@ function render(s){
     <p>${d.ip} · Baseline ${d.rate} packets/s</p><p>${d.seen?'Last seen '+time(d.seen):'Waiting for Docker'}</p>
     <p>Risk ${d.risk} / 100</p><progress value="${d.risk}" max="100"></progress>
     <p>${d.findings.length?'Lab findings · '+d.findings.join(' / '):'Risk based on your alerts'}</p>
+    ${s.role!=='viewer'&&['blocked','isolated'].includes(d.status)?'<button data-restore="'+d.device+'">Restore device</button>':''}
     ${d.ip==='Docker'&&d.status!=='paused'?'<button data-stop="'+d.device+'">Stop Docker device</button>':''}
     ${s.personal&&s.role!=='viewer'?'<button data-remove="'+d.device+'">Remove device</button>':''}</div>`).join('')||'<p class="empty">No network flows yet</p>'
   $('labDevices').innerHTML=$('devices').innerHTML
@@ -669,19 +670,11 @@ function render(s){
   $('priority').textContent=s.matched+' alerts · Highest severity first, then newest'
   paginate('alertPages',page,s.pages,n=>page=n)
   paginate('responsePages',response_page,s.responsePages,n=>response_page=n)
-  const types=$('logType')
-  const key=JSON.stringify(s.responseTypes)
-  if(types.dataset.key!==key){
-    const old=types.value
-    types.dataset.key=key
-    types.replaceChildren(new Option('All types',''),...s.responseTypes.map(t=>new Option(t,t)))
-    if(s.responseTypes.includes(old))types.value=old
-  }
   const params=logParams()
   $('logCount').textContent=params.until&&params.since>=params.until?'Choose an end date on or after the start date.':
     s.responseCount+(s.responseCount===1?' alert':' alerts')+' · latest responses'
   $('actions').innerHTML=s.actions.map(a=>`<div class="row"><div><b>${a.device} · ${a.state==="active"?"restored":a.state}</b>
-    <p>${time(a.ts)} · #${a.alert} · <span class="${a.severity}">${a.title}</span> · ${a.actor}</p></div><i></i>
+    <p>${time(a.ts)} · #${a.alert} · <span class="${a.severity}">${a.severity}</span> · ${a.title} · ${a.actor}</p></div><i></i>
     <span class="${a.current}">Now ${a.current}</span>
     ${s.role==='viewer'?'':'<button data-edit="'+a.id+'">Change response</button>'}
     <button data-history="${a.alert}">History</button></div>`).join('')||'<div class="empty">No matching responses</div>'
@@ -698,7 +691,7 @@ $('actions').onclick=async e=>{
       const row=document.createElement('div'),label=document.createElement('b'),info=document.createElement('span')
       row.className='row'
       label.className=entry.state
-      label.textContent=({active:'Restored',blocked:'Blocked',isolated:'Isolated'})[entry.state]+(i===0?' · Latest':'')
+      label.textContent=({active:'Device restored',blocked:'Blocked',isolated:'Isolated'})[entry.state]+(i===0?' · Latest':'')
       info.textContent=time(entry.ts)+' · '+entry.actor
       row.append(label,info)
       $('details').append(row)
@@ -710,8 +703,8 @@ $('actions').onclick=async e=>{
   const a=state.actions.find(x=>x.id===Number(e.target.dataset.edit))
   if(!a)return
   $('details').innerHTML=`<small>ALERT #${a.alert}</small><h2>Change response · ${a.device}</h2>
-    <p>Current state · ${a.current}. Changes affect this device across the workspace.</p>
-    <section><button data-action="blocked">Block simulated source</button><button data-action="isolated">Isolate</button><button data-action="active">Restore</button></section>`
+    <p>Current state · ${a.current}. To restore the device, open Device inventory.</p>
+    <section><button data-action="blocked">Block simulated source</button><button data-action="isolated">Isolate</button></section>`
   bindResponse(a.alert,a.current)
   $('modal').showModal()
 }
@@ -742,6 +735,17 @@ async function refresh(){
   if(id===version)render(s)
 }
 $('labDevices').onclick=$('devices').onclick=async e=>{
+  const device=e.target.dataset.restore
+  if(device){
+    const button=e.target
+    button.disabled=true
+    try{
+      await api('device/restore?device='+encodeURIComponent(device),{})
+      toast('Device restored. The alert stays in Response log.')
+      await refresh()
+    }finally{button.disabled=false}
+    return
+  }
   const id=e.target.dataset.remove
   if(id){
     if(!confirm('Remove '+id+' and permanently delete its readings, imported rows, alerts and actions?'))return
@@ -799,7 +803,7 @@ function reviewAlert(a){
     <p>Suricata · ${r.rule||'No match'}<br>Random Forest ${pct(r.RF)} · XGBoost ${pct(r.XGB)} · ML ${r.ML?'positive':'negative'}
     <br>Deviation ${r.deviation} standard deviations · ${r.behavior?'unusual':'within range'}</p>
     <button id="explain">Explain alert</button><p id="answer"></p>
-    ${state.role!=='viewer'?'<section><button data-action="blocked">Block simulated source</button><button data-action="isolated">Isolate</button><button data-action="active">Restore</button></section>':''}`
+    ${state.role!=='viewer'?'<section><button data-action="blocked">Block simulated source</button><button data-action="isolated">Isolate</button></section>':''}`
   $('modal').showModal()
   const answer=$('answer')
   $('explain').onclick=async()=>{answer.textContent='Reading alert…';answer.textContent=(await api('explain/'+a.id,{})).text}

@@ -26,7 +26,7 @@ with sync_playwright() as pw:
     def state():
         return req.get(url+"/api/state").json()
     login("viewer")
-    assert req.post(url+"/api/response/1?state=active",headers=headers).status==403
+    assert req.post(url+"/api/device/restore?device=plug",headers=headers).status==403
     assert p.locator("#simulate").is_hidden()
     p.click("#logout")
     expect(p.locator("#login")).to_be_visible()
@@ -35,7 +35,9 @@ with sync_playwright() as pw:
     p.click("#menuToggle")
     p.click('#pages a[href="#traffic"]')
     for case in state()["cases"]:
-        count=state()["count"]
+        previous=state()
+        count=previous["count"]
+        last_id=max((e["id"] for e in previous["events"]),default=0)
         p.select_option("#case",label=case)
         p.click("#run")
         for _ in range(50):
@@ -43,10 +45,11 @@ with sync_playwright() as pw:
             if s["count"]>count:
                 break
             time.sleep(.2)
-        assert s["count"]>count and s["alerts"][0]["title"]==case.split(" · ")[0],case
-        a=s["alerts"][0]
+        # Alerts are sorted by severity. Match the new scenario by its event ID.
+        a=next(e for e in s["events"] if e["id"]>last_id and e["label"]==case)
+        assert s["count"]>count and a["title"]==case.split(" · ")[0],case
         if s["auto"]:
-            req.post(url+"/api/response/"+str(a["id"])+"?state=active",headers=headers)
+            req.post(url+"/api/device/restore?device="+a["device"],headers=headers)
         print(case,"OK")
     p.click("#menuToggle")
     p.click('#pages a[href="#traffic"]')
@@ -54,8 +57,10 @@ with sync_playwright() as pw:
     p.locator('[data-review="'+str(a["id"])+'"]').click()
     p.click("#explain")
     expect(p.locator("#answer")).to_contain_text("Local summary")
+    expect(p.locator('[data-action="active"]')).to_have_count(0)
     p.click('[data-action="blocked"]')
     expect(p.locator("#devices")).to_contain_text("blocked")
+    assert req.post(url+"/api/response/"+str(a["id"])+"?state=active",headers=headers).status==422
     assert req.post(url+"/api/run?case=Unauthorized%20MQTT",headers=headers).status==409
     p.click("#menuToggle")
     p.click('#pages a[href="#responses"]')
@@ -68,9 +73,8 @@ with sync_playwright() as pw:
     time.sleep(5)
     assert seen()==t
     p.click("#menuToggle")
-    p.click('#pages a[href="#responses"]')
-    p.locator("#actions button").first.click()
-    p.click('[data-action="active"]')
+    p.click('#pages a[href="#home"]')
+    p.click('#devices [data-restore="plug"]')
     time.sleep(5)
     assert seen()>t
     p.click("#evaluate")

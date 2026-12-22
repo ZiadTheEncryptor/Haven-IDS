@@ -234,12 +234,12 @@
 
 <p id="priority"></p><article id="alerts"></article><nav class="pager" aria-label="Alert pages" id="alertPages"></nav></div>
 <div data-page="responses" hidden><h2>Response log</h2>
-<p>One row per alert. Filters apply to the latest response. Open History to see earlier changes.</p>
+<p>One row per alert. Filters apply to the latest response. Restore devices from Device inventory. History includes device restores.</p>
 <section id="logFilters">
 <label>From<input type="date" id="logFrom"></label>
 <label>Through<input type="date" id="logTo"></label>
-<label>Alert type<select id="logType"><option value="">All types</option></select></label>
-<label>Response<select id="logAction"><option value="">All responses</option><option value="blocked">Blocked</option><option value="isolated">Isolated</option><option value="active">Restored</option></select></label>
+<label>Danger<select id="logDanger"><option value="">All levels</option><option>High</option><option>Medium</option><option>Low</option></select></label>
+<label>Response<select id="logAction"><option value="">All responses</option><option value="blocked">Blocked</option><option value="isolated">Isolated</option></select></label>
 <label>Sort by<select id="logSort"><option value="new">Newest first</option><option value="old">Oldest first</option></select></label>
 <button id="logClear">Reset</button></section><p id="logCount" role="status"></p>
 <article id="actions"></article><nav class="pager" aria-label="Response pages" id="responsePages"></nav></div>

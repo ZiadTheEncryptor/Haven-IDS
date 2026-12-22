@@ -68,7 +68,9 @@ with sync_playwright() as pw:
     aid=state()["alerts"][0]["id"]
     assert post(f"response/{aid}?state=isolated").ok
     assert state()["devices"][0]["status"]=="isolated"
-    assert post(f"response/{aid}?state=active").ok
+    assert post(f"response/{aid}?state=active").status==422
+    assert post("device/restore?device=camera").ok
+    assert not state()["alerts"]
     page.click("#menuToggle")
     page.click('#pages a[href="#lab"]')
     page.set_input_files("#dataset",{"name":"test.csv","mimeType":"text/csv",

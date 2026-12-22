@@ -52,7 +52,9 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(self.s.policy()["camera"],"isolated")
         self.send("camera",uid="during")
         self.assertEqual(self.s.snapshot()["total"],1)
-        self.s.act(aid,"active","admin")
+        with self.assertRaises(ValueError):
+            self.s.act(aid,"active","admin")
+        self.s.restore_device("camera","admin")
         self.send("camera",uid="after")
         self.assertEqual(self.s.snapshot()["total"],2)
 
@@ -64,6 +66,22 @@ class Pipeline(unittest.TestCase):
         self.send("plug",uid="normal")
         self.assertEqual(self.s.snapshot()["total"],2)
         self.assertEqual(self.s.snapshot()["devices"][0]["risk"],30)
+
+    def test_device_restore_preserves_decision(self):
+        aid,_=self.send("plug","Unauthorized MQTT")
+        level=self.s.snapshot()["alerts"][0]["severity"]
+        self.s.act(aid,"blocked","admin")
+        self.s.restore_device("plug","admin")
+        with self.assertRaises(ValueError):
+            self.s.restore_device("plug","admin")
+        view=self.s.snapshot(page=1,danger=level)
+        self.assertFalse(view["alerts"])
+        self.assertEqual(view["responseCount"],1)
+        self.assertEqual(view["actions"][0]["state"],"blocked")
+        self.assertEqual(view["actions"][0]["current"],"active")
+        other="Low" if level!="Low" else "High"
+        self.assertEqual(self.s.snapshot(page=1,danger=other)["responseCount"],0)
+        self.assertTrue(self.send("plug","Unauthorized MQTT","new-event"))
 
     def test_evaluation(self):
         self.assertEqual(metrics([1,0,0,1],[1,0,1,0])["F1"],.5)

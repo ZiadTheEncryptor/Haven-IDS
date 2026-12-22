@@ -49,7 +49,23 @@ class Store:
         with self.db() as db:
             return dict(db.execute("select device,state from devices"))
 
+    def restore_device(self, device, actor):
+        with self.db() as db:
+            db.execute("begin immediate")
+            row = db.execute("select state from devices where device=?", (device,)).fetchone()
+            if not row:
+                raise LookupError
+            if row[0] not in ("blocked", "isolated"):
+                raise ValueError
+            latest = db.execute("select alert from actions where device=? order by id desc limit 1",
+                                (device,)).fetchone()
+            if not latest:
+                raise ValueError
+            self.change(db, latest[0], device, actor, "active")
+
     def act(self, alert, state, actor):
+        if state not in ("blocked", "isolated"):
+            raise ValueError("Restore from device inventory")
         with self.db() as db:
             db.execute("begin immediate")
             row = db.execute("select device from alerts where id=?", (alert,)).fetchone()
@@ -99,7 +115,7 @@ class Store:
                 return aid, f'{result["severity"]} | {DEVICES[d][0]} | {title} | {result["technique"]}'
 
     def snapshot(self, query="", level="", before=0, page=None, response_page=1,
-                 since=0, until=0, alert_type="", action="", oldest=False):
+                 since=0, until=0, danger="", action="", oldest=False):
         with self.db() as db:
             devices = []
             for row in db.execute("select * from devices order by device"):
@@ -135,14 +151,14 @@ class Store:
                 args += ((current-1)*5,)
             alerts = [dict(r) for r in db.execute("""select a.*,
                 (select result from events where id=a.id) as result""" + filters+" order by "+order,args)]
-            types = [r[0] for r in db.execute("""select distinct a.title from actions x
-                join alerts a on x.alert=a.id order by a.title""")]
             history = """ from actions x join devices d on x.device=d.device join alerts a on x.alert=a.id
-                where (?=0 or x.ts>=?) and (?=0 or x.ts<?) and (?='' or a.title=?) and (?='' or x.state=?)"""
+                where (?=0 or x.ts>=?) and (?=0 or x.ts<?) and (?='' or a.severity=?) and (?='' or x.state=?)"""
             if page is not None:
                 # Only the latest action per alert can match dashboard filters.
-                history += " and x.id=(select max(h.id) from actions h where h.alert=x.alert)"
-            params = (since,since,until,until,alert_type,alert_type,action,action)
+                # Restoring a device is an audit event, not a new alert decision.
+                history += """ and x.id=(select coalesce(max(case when h.state!='active' then h.id end),max(h.id))
+                              from actions h where h.alert=x.alert)"""
+            params = (since,since,until,until,danger,danger,action,action)
             count = db.execute("select count(*)"+history,params).fetchone()[0]
             rpages = max(1,(count+4)//5)
             rp = min(rpages,max(1,response_page))
@@ -158,4 +174,4 @@ class Store:
                         risk=round(sum(d["risk"] for d in devices)/max(1,len(devices))),
                         total=db.execute("select count(*) from events").fetchone()[0],
                         count=db.execute("select count(*) from alerts").fetchone()[0],
-                        actions=actions,responseCount=count,responseTypes=types,page=current,pages=pages,matched=matched,responsePage=rp,responsePages=rpages)
+                        actions=actions,responseCount=count,page=current,pages=pages,matched=matched,responsePage=rp,responsePages=rpages)
