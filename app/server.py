@@ -5,6 +5,7 @@ import re
 from weakref import WeakValueDictionary
 import httpx
 import asyncio
+from .channels import Channels
 from . import live, wifi, recovery
 import io
 import json
@@ -32,6 +33,7 @@ evaluation = engine.evaluate()
 store = Store(ROOT+"/home.db",engine,os.getenv("AUTO_ISOLATE")=="true")
 worker = ThreadPoolExecutor(max_workers=1)
 fleet = live.Fleet()
+channels = Channels(ROOT)
 
 
 def email_alert(owner,path,aid,uid,ts):
@@ -51,9 +53,28 @@ def email_alert(owner,path,aid,uid,ts):
         logging.warning("Security notification unavailable")
 
 
+def telegram_alert(owner,path,aid,uid,level,title):
+    try:
+        if not channels.state(owner)["bot"]:
+            return
+        status=channels.alert(owner,level,title)
+        db=sqlite3.connect(Path(path).as_uri()+"?mode=rw",uri=True,timeout=10)
+        try:
+            with db:
+                db.execute("""update alerts set notification=case when notification like 'email %'
+                    then notification||' · '||? else ? end
+                    where id=? and exists(select 1 from events where id=? and uid=?)""",
+                    ("Telegram "+status,"Telegram "+status,aid,aid,uid))
+        finally:
+            db.close()
+    except Exception:
+        logging.warning("Telegram dispatch unavailable")
+
+
 def enable_dispatch(space,owner):
     if space.on_high is None:
         path=space.path
+        space.on_alert=lambda *event:worker.submit(telegram_alert,owner,path,*event)
         space.on_high=lambda *event:worker.submit(email_alert,owner,path,*event)
     return space
 
@@ -79,7 +100,9 @@ def receive(client, _, msg):
         alert = store.ingest(**json.loads(msg.payload))
         if alert:
             publish_policy(client)
-            worker.submit(deliver,*alert)
+            if not channels.state("admin")["bot"]:
+                worker.submit(deliver,*alert)
+
     except Exception:
         logging.exception("Could not process lab observation")
 
@@ -569,6 +592,14 @@ def upload(data:Upload, role=Depends(editable_space)):
     return workspaces.upload(workspace(role),data.csv)
 
 
+@app.post("/api/channels")
+def channel_settings(action:str,name=Depends(security.operator)):
+    try:
+        return channels.configure(name,action)
+    except Exception:
+        raise HTTPException(400,"Check the private message and try again in a few seconds.") from None
+
+
 @app.post("/api/security-email")
 def security_email(enabled:bool,name=Depends(security.operator)):
     recovery.enable_alerts(store,name,enabled)
@@ -595,14 +626,14 @@ def state(q: str=Query("",max_length=100), level: str="", before: int=0, page: i
         configured=bool(db.execute("select 1 from mail_delivery").fetchone())
     if space_id=="empty":
         return dict(name=account,role=security.role(account),spaceId="empty",spaces=custom,
-                    accountEmail=email[0] if email else None,emailVerified=active,securityEmail=alerts_enabled,mailReady=configured,kinds={})
+                    accountEmail=email[0] if email else None,emailVerified=active,channels=channels.state(account),securityEmail=alerts_enabled,mailReady=configured,kinds={})
     space=workspace(role)
     devices=space.policy()
     with space.db() as db:
         identity=db.execute("select username from docker_identity").fetchone()
     choices=CASES | PERSONAL_CASES if space.private else CASES
     cases=[case for case,(device,_) in choices.items() if device in devices]
-    return dict(**space.snapshot(q,level,before,page,response_page,since,until,danger,action,oldest,response_query),role=security.role(account),name=account,spaceId=space_id,spaces=custom,personal=space.private,accountEmail=email[0] if email else None,emailVerified=active,securityEmail=alerts_enabled,mailReady=configured,cases=cases,dockerId=identity[0] if identity else None,kinds={k:v[0] for k,v in DEVICES.items()},sensors=live.sensors(space,app.state.wifi.status),
+    return dict(**space.snapshot(q,level,before,page,response_page,since,until,danger,action,oldest,response_query),role=security.role(account),name=account,spaceId=space_id,spaces=custom,personal=space.private,accountEmail=email[0] if email else None,emailVerified=active,channels=channels.state(account),securityEmail=alerts_enabled,mailReady=configured,cases=cases,dockerId=identity[0] if identity else None,kinds={k:v[0] for k,v in DEVICES.items()},sensors=live.sensors(space,app.state.wifi.status),
                 nearby=wifi.nearby() if role!="viewer" else [],
                 connected=app.state.client.is_connected() if not space.private else None)
 
@@ -663,7 +694,9 @@ def explain(aid:int, role=Depends(selected_space)):
         row = db.execute("select a.*,e.result,e.flow from alerts a join events e on a.id=e.id where a.id=?",(aid,)).fetchone()
         if not row:
             raise HTTPException(404,"Alert missing")
-        text = services.explain(row,external=role=="admin")
+        owner=role.partition(":")[0]
+        key=channels.key(owner)
+        text = services.explain(row,external=bool(key) or (role=="admin" and not channels.state(owner)["available"]),gemini=key)
         db.execute("insert into explanations values(?,?,?,?)",(aid,role.partition(":")[0],time.time(),text))
         return {"text":text}
 

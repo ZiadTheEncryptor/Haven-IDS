@@ -138,7 +138,13 @@ Refreshing the page preserves sign-in. New tabs require login. Only a reload reu
 
 See [.env.example](.env.example). The five generated secrets are required. MQTT_PASSWORD authenticates the internal broker. METRICS_KEY authorizes the Prometheus scrape. AUTO_ISOLATE defaults to false. Set it to true for automatic isolation on High alerts. Every other decision requires approval.
 
-For optional notifications set TELEGRAM_TOKEN and TELEGRAM_CHAT_ID for a bot and chat you control. Enabled notifications send severity, device name, title and technique for each alert. Delivery status is visible in Review. For optional AI explanations provide LLM_URL as a full HTTPS chat completions endpoint, LLM_MODEL and LLM_API_KEY. Only the alert category, severity and a short description go to the provider when requested. A labelled local summary is available offline. The assistant cannot trigger actions. Apply changes with `docker compose up -d --wait`.
+### Notifications & AI
+
+Settings lets each operator choose local explanations or Gemini, and a Telegram severity threshold across their own workspaces. On a provisioned installation the admin starts with Gemini and High alerts. Other accounts start offline and must pair their own private chat. Send the exact pairing message shown in Settings to the bot and confirm within five minutes. Keep it private. Telegram is limited to one alert per minute per account. Explanations use only the alert category, severity and a fixed description, with local fallback during cooldown or provider failure. Google may use free-tier prompts and responses for training.
+
+The local installation uses Fernet-encrypted files under /state (gemini.fernet and telegram.fernet) and channels.sqlite for account preferences. They are excluded from Git and transfers. Use a dedicated free-tier Gemini project without billing and a dedicated BotFather bot. Never share credentials or commit your state volume.
+
+For legacy Discussion lab integrations without these encrypted files, set TELEGRAM_TOKEN and TELEGRAM_CHAT_ID for a bot and chat you control. Enabled notifications send severity, device name, title and technique for each alert. Delivery status is visible in Review. For optional AI explanations provide LLM_URL as a full HTTPS chat completions endpoint, LLM_MODEL and LLM_API_KEY. Only the alert category, severity and a short description go to the provider when requested. A labelled local summary is available offline. The assistant cannot trigger actions. Apply changes with `docker compose up -d --wait`.
 
 ## Tests, shutdown and troubleshooting
 

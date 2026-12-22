@@ -22,6 +22,40 @@ class Pipeline(unittest.TestCase):
     def send(self,d,case="Normal",uid="abc"):
         return self.s.ingest(uid,case,fixture(d,case).model_dump())
 
+    def test_private_channels(self):
+        from app.channels import Channels
+        from pathlib import Path
+        from cryptography.fernet import Fernet
+        root=Path(self.s.path).parent
+        key=Fernet.generate_key()
+        (root/"wifi.key").write_bytes(key)
+        (root/"telegram.fernet").write_bytes(Fernet(key).encrypt(b'["mock",11]'))
+        (root/"gemini.fernet").write_bytes(Fernet(key).encrypt(b"mock"))
+        c=Channels(root)
+        self.assertTrue(c.state("admin")["ai"])
+        self.assertFalse(c.state("alice")["ai"])
+        self.assertIsNone(c.key("alice"))
+        self.assertEqual(c.key("admin"),"mock")
+        self.assertIsNone(c.key("admin"))
+        with patch.object(c,"telegram") as bot:
+            self.assertEqual(c.alert("alice","High","DoS"),"off")
+            self.assertEqual(c.alert("admin","Low","DoS"),"off")
+            bot.assert_not_called()
+            bot.return_value={"username":"example_bot"}
+            msg=c.configure("alice","pair")["instruction"].split(" to @")[0][5:]
+            with c.db() as db:
+                db.execute("update prefs set checked=0")
+            bot.return_value=[{"message":{"chat":{"type":"private","id":22},"text":msg}}]
+            c.configure("alice","confirm")
+            self.assertEqual(c.alert("alice","High","DoS"),"sent")
+            self.assertEqual(bot.call_args.kwargs["chat_id"],22)
+            self.assertEqual(c.alert("alice","High","DoS"),"off")
+            c.configure("alice","unlink")
+            self.assertFalse(c.state("alice")["linked"])
+            self.s.on_alert=lambda aid,uid,level,title:c.alert("admin",level,title)
+            self.send("camera","DoS · camera")
+            self.assertEqual(bot.call_args.kwargs["chat_id"],11)
+
     def test_normal(self):
         for d in ("camera","light","plug"):
             self.assertIsNone(self.send(d,uid=d))

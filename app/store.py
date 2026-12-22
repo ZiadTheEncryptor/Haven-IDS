@@ -36,6 +36,7 @@ class Connection(sqlite3.Connection):
 
 
 class Store:
+    on_alert = None
     on_high = None
 
     def __init__(self, path, engine, auto, private=False):
@@ -47,6 +48,7 @@ class Store:
     @contextmanager
     def db(self):
         con = sqlite3.connect(self.path, timeout=10, factory=Connection)
+        con.alerts=[]
         con.high=[]
         con.row_factory = sqlite3.Row
         try:
@@ -58,6 +60,9 @@ class Store:
         if self.on_high:
             for event in con.high:
                 self.on_high(*event)
+        if self.on_alert:
+            for event in con.alerts:
+                self.on_alert(*event)
 
     def response_mode(self, db):
         row=db.execute("select mode from response_policy where id=1").fetchone()
@@ -147,6 +152,7 @@ class Store:
                 title = result["rule"] or ("Unusual traffic rate" if result["behavior"] else "ML anomaly")
                 db.execute("insert into alerts values(?,?,?,?,?,?,?)",
                            (aid,d,now,title,result["severity"],result["technique"],"disabled" if self.private else "pending"))
+                db.alerts.append((aid,uid,result["severity"],title))
                 if result["severity"] == "High":
                     db.high.append((aid,uid,now))
                     mode=self.response_mode(db)

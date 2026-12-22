@@ -20,7 +20,7 @@ def notify(text):
         return "failed"
 
 
-def explain(row, external=True):
+def explain(row, external=True, gemini=None):
     title = row["title"]
     reasons = {"Port scanning":"One source contacted many services.",
                "Brute force":"The device recorded repeated rejected logins.",
@@ -29,15 +29,19 @@ def explain(row, external=True):
                "Unauthorized MQTT":"The broker recorded a message without permission.",
                "Unusual traffic rate":"Traffic differs from this device's normal range.",
                "ML anomaly":"Both models flagged this traffic pattern as unusual."}
-    key = os.getenv("LLM_API_KEY")
-    if external and key and os.getenv("LLM_URL","").startswith("https://"):
+    key = gemini or os.getenv("LLM_API_KEY")
+    url = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions" if gemini else os.getenv("LLM_URL","")
+    model = "gemini-3.1-flash-lite" if gemini else os.getenv("LLM_MODEL")
+    if row["severity"] not in ("High","Medium","Low"):
+        external=False
+    if external and key and url.startswith("https://"):
         try:
-            r = httpx.post(os.environ["LLM_URL"],headers={"Authorization":"Bearer "+key},
-                           json={"model":os.environ["LLM_MODEL"],"messages":[{"role":"user",
+            r = httpx.post(url,headers={"Authorization":"Bearer "+key},
+                           json={"model":model,"messages":[{"role":"user",
                            "content":"Explain this simulated IDS alert in two plain sentences. No commands. "
                            +title+" "+row["severity"]+" "+reasons[title]}]}, timeout=15)
             r.raise_for_status()
-            return "AI · "+r.json()["choices"][0]["message"]["content"][:1400]
+            return ("Gemini · " if gemini else "AI · ")+r.json()["choices"][0]["message"]["content"][:1400]
         except Exception:
             logging.warning("Explanation provider unavailable")
     summary="Local summary · "+reasons[title]

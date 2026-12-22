@@ -88,6 +88,17 @@
 <dialog id="emailSettings" aria-labelledby="settingsTitle">
 <div class="row"><h2 id="settingsTitle">Settings</h2><i></i><button id="closeSettings">Close ×</button></div>
 <p id="settingsStatus" role="status"></p>
+<section id="channels" hidden>
+<h3>Notifications &amp; AI</h3>
+<label class="reveal"><input type="checkbox" id="aiToggle"> Explain alerts with Gemini</label>
+<p id="aiNote">Only the alert type, severity and a generic explanation go to Google. Free requests may be used for training. Local fallback applies.</p>
+<label>Telegram alerts <select id="tgLevel"><option>Off</option><option value="High">High only</option><option value="Medium">Medium and high</option><option value="Low">All severities</option></select></label>
+<p id="tgNote"></p>
+<button id="tgPair" hidden>Link Telegram</button>
+<button id="tgConfirm" hidden>Confirm</button>
+<button id="tgUnlink" hidden>Disconnect Telegram</button>
+<p id="pairCode" style="overflow-wrap:anywhere"></p>
+</section>
 <div id="securityPrefs" hidden>
 <label class="reveal"><input type="checkbox" id="securityEmail"> Email high severity alerts</label>
 <p>For all your workspaces. Up to three messages per day to your verified email.</p>

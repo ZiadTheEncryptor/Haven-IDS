@@ -260,6 +260,7 @@ for(const details of $('emailSettings').querySelectorAll('details')){
   }
 }
 $('emailSettings').onclose=()=>{
+  $('pairCode').textContent=''
   clearPassForm()
   for(const details of $('emailSettings').querySelectorAll('details'))details.open=false
   resetEmailForm()
@@ -347,6 +348,19 @@ $('deliveryForm').onsubmit=async e=>{
   }catch(err){error.textContent=err.message}
   finally{button.disabled=false;$('mailKey').value=$('mailConfirm').value=''}
 }
+async function channelChange(action){
+  try{
+    const result=await api('channels?action='+encodeURIComponent(action),{})
+    $('pairCode').textContent=result.instruction||''
+    $('settingsStatus').textContent=result.instruction?'':'Settings saved.'
+  }catch(error){$('settingsStatus').textContent=error.message}
+  await refresh()
+}
+$('aiToggle').onchange=e=>channelChange(e.target.checked?'gemini':'local')
+$('tgLevel').onchange=e=>channelChange(e.target.value)
+$('tgPair').onclick=()=>channelChange('pair')
+$('tgConfirm').onclick=()=>channelChange('confirm')
+$('tgUnlink').onclick=()=>channelChange('unlink')
 $('securityEmail').onchange=async e=>{
   const input=e.target
   input.disabled=true
@@ -638,6 +652,16 @@ function render(s){
   $('linkedNotice').textContent=s.accountEmail?'Account email · '+s.accountEmail:'No account email yet'
   $('delivery').hidden=s.role!=='admin'
   $('deliveryTitle').textContent=s.mailReady?'Google Apps Script · Connected':'Set up Google Apps Script email delivery'
+  const ch=s.channels||{}
+  $('channels').hidden=s.role==='viewer'
+  $('aiToggle').checked=!!ch.ai
+  $('aiToggle').disabled=!ch.available
+  $('tgLevel').disabled=!ch.linked
+  $('tgLevel').value=ch.linked?ch.level:'Off'
+  $('tgNote').textContent=ch.linked?'Linked · All your workspaces · At most one message per minute.':ch.bot?'Link your own private chat. Keep the pairing code private.':'Telegram is not configured.'
+  $('tgPair').hidden=!ch.bot||ch.linked
+  $('tgConfirm').hidden=!ch.bot||ch.linked||!$('pairCode').textContent
+  $('tgUnlink').hidden=!ch.linked||s.name==='admin'
   $('securityPrefs').hidden=s.role==='viewer'||!s.emailVerified||!s.mailReady
   $('securityEmail').checked=!!s.securityEmail
   $('policyControls').hidden=s.role==='viewer'||s.spaceId==='empty'
