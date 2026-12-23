@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+sh "$(dirname "$0")/tools/install-handoff.sh"
 umask 077
 set -C
 while IFS= read -r line || [ -n "$line" ]; do

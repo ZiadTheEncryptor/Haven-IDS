@@ -58,7 +58,7 @@ These results describe the fixtures only. See [test methodology and limitations]
 
 ## Install on another computer
 
-Open the repository on GitHub, choose **Code → Download ZIP** and extract it. Open a terminal in the extracted folder containing `compose.yaml`. You can also clone the repository with Git.
+Open the repository on GitHub, choose **Code → Download ZIP** and extract it. Open a terminal in the extracted folder containing `compose.yaml`. For development use a Git clone. In an owner clone, setup automatically installs the documentation check unless you have a custom hook or hooks path. An extracted ZIP has no Git hooks. See [contributor instructions](AGENTS.md).
 
 Each new computer starts with a separate local database and new credentials. The original Discussion lab history, saved passwords, Google Apps Script key and sensor readings stay on the original computer. Keep your original installation intact. Configure email delivery separately on a new installation if needed.
 
