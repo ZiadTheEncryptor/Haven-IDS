@@ -6,13 +6,17 @@
 
 [Watch the walkthrough · English captions](showcase/walkthrough.webm) · [Install Haven](#install-on-another-computer) · [Evaluation](TESTING.md) · [Engineering notes](DEVELOPMENT_STATE.md)
 
-![Haven traffic view showing a simulated camera rate spike and its alert](showcase/traffic.png)
+![Home dashboard with three simulated devices and their usual packet rates](showcase/preview.png)
 
 ## Console appearance
 
 The sun or moon in the header switches between light and dark palettes on this browser. Page links appear once, in the header on wide screens or in a menu on narrower screens. The inventory shows current and usual rates, risk and container checks. Expand **Lab packets** under Traffic & alerts for recent datagrams. The chart shows simulated sample rates. Keyboard users can open the navigation with Enter and return to its trigger with Escape.
 
 ## Follow one incident
+
+[Watch the 39-second walkthrough with English captions](showcase/walkthrough.webm). All readings come from simulated devices in a disposable workspace.
+
+![Traffic and alerts showing the simulated camera spike at 1,200 packets per second](showcase/traffic.png)
 
 1. **Observe** the camera, light and plug returning UDP samples on the private Docker network.
 2. **Simulate** a camera traffic spike in *Traffic & alerts*. Haven adds a labelled observation inside the lab.

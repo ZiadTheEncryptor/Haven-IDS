@@ -1,12 +1,14 @@
 """Record the isolated demonstration workspace, with English explanatory captions."""
+import re
 import secrets
+import time
 from playwright.sync_api import sync_playwright, expect
 
-url="https://haven-signup-test:8443"
+url="https://api:8443"
 with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path="/usr/bin/chromium",args=["--no-sandbox"])
-    size=dict(width=1280,height=900)
-    ctx=b.new_context(ignore_https_errors=True,viewport=size,record_video_dir="/tmp/record",record_video_size=size)
+    size=dict(width=1280,height=1024)
+    ctx=b.new_context(ignore_https_errors=True,locale="en-US",timezone_id="UTC",viewport=size,record_video_dir="/tmp/record",record_video_size=size)
     account=dict(name="demo_"+secrets.token_hex(3),password="Ax!"+secrets.token_hex(12))
     for action in ("register","login"):
         assert ctx.request.post(url+"/api/"+action,data=account if action=="login" else dict(account,email=account["name"]+"@example.com"),headers={"X-Lab":"1"}).ok
@@ -14,8 +16,7 @@ with sync_playwright() as pw:
         assert ctx.request.post(url+"/api/"+route,data={},headers={"X-Lab":"1"}).ok
     for d in ("camera","plug","light"):
         post("device?device="+d)
-    import time
-    time.sleep(5)
+    time.sleep(12)
     p=ctx.new_page()
     def css(route):
         res=route.fetch()
@@ -39,56 +40,41 @@ with sync_playwright() as pw:
     def focus(sel):
         p.locator(sel).first.evaluate("el=>el.scrollIntoView({block:'center'})")
     def hold(seconds):
+        check_screen()
         p.wait_for_timeout(seconds*1000)
-    caption("Haven monitors smart home devices and flags unusual activity.")
+    def check_screen():
+        assert not re.search(r"[\w.+-]+@[\w.-]+|https?://|[A-Za-z]:\\",p.locator("body").inner_text())
+        assert not p.locator('input[type=password]:visible').count()
+    def capture(name):
+        check_screen()
+        p.screenshot(path="/demo/"+name+".png")
+    caption("Haven compares live device traffic with each device’s usual rate.")
     hold(4)
-    p.screenshot(path="/demo/preview.png")
-    focus("#discovery")
-    caption("This demo uses a simulated MQTT service to show how Wi-Fi discovery works.")
+    capture("preview")
+    p.click('#pages a[href="#lab"]')
+    caption("Build a private lab with virtual devices running in Docker.")
     hold(4)
-    p.locator("#nearList button").first.click()
-    focus("#wifiPanel")
-    caption("Select a service to fill in its address. Check the details before connecting.")
-    hold(4)
-    p.click("#cancelPair")
-    if p.locator("#menuToggle").is_visible():
-        p.click("#menuToggle")
-    p.click('#pages a[href="#home"]')
-    focus("#devices")
-    caption("The simulated camera, light and plug send readings every four seconds.")
-    hold(5)
-    if p.locator("#menuToggle").is_visible():
-        p.click("#menuToggle")
     p.click('#pages a[href="#traffic"]')
-    focus("#simulate")
     p.select_option("#case",label="DoS · camera")
-    caption("Run a camera traffic spike inside the lab to see how Haven responds.")
+    caption("Run a simulated denial of service scenario on the camera.")
     hold(3)
     p.click("#run")
-    if p.locator("#menuToggle").is_visible():
-        p.click("#menuToggle")
-    p.click('#pages a[href="#traffic"]')
-    expect(p.locator("#alerts")).to_contain_text("DoS",timeout=9000)
-    focus("#plot")
-    caption("The camera jumps to 1,200 packets per second. Haven flags a high-severity alert.")
-    hold(6)
-    p.screenshot(path="/demo/traffic.png")
-    p.locator("#alerts button").first.click()
+    expect(p.locator("#scenarioReview")).to_be_visible(timeout=15000)
+    caption("The camera’s traffic spikes. The chart and alert show when it happened.")
+    hold(5)
+    capture("traffic")
+    p.click("#scenarioReview")
     p.click("#explain")
-    caption("Review the matched rule, model scores and deviation from the usual traffic rate.")
-    hold(6)
-    p.screenshot(path="/demo/alert-preview.png")
+    caption("Compare the packet rate with the baseline and review the detection evidence.")
+    hold(5)
+    capture("alert-preview")
     p.click('[data-action="isolated"]')
     expect(p.locator("#modal")).to_be_hidden()
-    if p.locator("#menuToggle").is_visible():
-        p.click("#menuToggle")
     p.click('#pages a[href="#home"]')
     focus("#devices")
     caption("Isolation pauses the camera while the other devices keep sending readings.")
     hold(6)
     p.click('#devices [data-restore="camera"]')
-    if p.locator("#menuToggle").is_visible():
-        p.click("#menuToggle")
     p.click('#pages a[href="#responses"]')
     focus("#actions")
     caption("Restore the camera, then open History to review both decisions.")
@@ -98,14 +84,7 @@ with sync_playwright() as pw:
     caption("History shows when the camera was isolated and restored.")
     hold(3)
     p.click("#close")
-    focus("header")
-    p.click("#evaluate")
-    expect(p.locator("#modal")).to_be_visible()
-    caption("Compare detection methods using labelled observations from this workspace.")
-    hold(5)
-    p.click("#close")
-    focus("header")
-    caption("Export a PDF report or download the labelled observations as a CSV file.")
+    caption("The response log keeps one entry per alert and a history of each change.")
     hold(4)
     video=p.video
     ctx.close()
