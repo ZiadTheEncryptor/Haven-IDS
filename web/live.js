@@ -35,7 +35,7 @@ function renderSensors(s){
         const canvas=add('canvas','')
         canvas.width=480;canvas.height=90
         const ctx=canvas.getContext('2d')
-        ctx.strokeStyle='#56e6c2';ctx.lineWidth=3;ctx.beginPath()
+        ctx.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--mint').trim();ctx.lineWidth=3;ctx.beginPath()
         values.forEach((v,i)=>ctx.lineTo(4+472*i/(values.length-1),high===low?45:84-78*(v-low)/(high-low)))
         ctx.stroke()
         add('p',key+' · '+low+' – '+high+' '+units[key]+' · '+values.length+' samples')
@@ -81,7 +81,7 @@ sensorEl('linkSaved').onclick=async()=>{
   await refresh()
   toast('Device linked')
 }
-async function scanNearby(){
+async function scanNearby(automatic=false){
   const button=sensorEl('scan')
   button.disabled=true
   button.textContent='Scanning…'
@@ -91,7 +91,7 @@ async function scanNearby(){
     await new Promise(resolve=>setTimeout(resolve,8000))
     nearbySnapshot=''
     if(state && sensorEl('login').hidden)await refresh()
-  }catch(error){toast(error.message)}
+  }catch(error){if(automatic===true)sensorEl('nearStatus').textContent=error.message;else toast(error.message)}
   finally{button.disabled=false;button.textContent='Scan again'}
 }
 sensorEl('scan').onclick=scanNearby

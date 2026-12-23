@@ -26,3 +26,7 @@ state/
 *.havenbackup
 *.bak
 /private-tools/
+
+# Local design tools and isolated screenshot evidence
+/.agents/skills/
+/ux-review/

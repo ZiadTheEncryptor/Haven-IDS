@@ -8,6 +8,10 @@
 
 ![Haven traffic view showing a simulated camera rate spike and its alert](showcase/traffic.png)
 
+## Console appearance
+
+The sun or moon in the header switches between light and dark palettes on this browser. Use the desktop page shortcuts or the menu next to Haven. The inventory shows current and usual rates, risk and container checks. Expand **Lab packets** under Traffic & alerts for recent datagrams. The chart shows simulated sample rates. Keyboard users can open the navigation with Enter and return to its trigger with Escape.
+
 ## Follow one incident
 
 1. **Observe** the camera, light and plug returning UDP samples on the private Docker network.

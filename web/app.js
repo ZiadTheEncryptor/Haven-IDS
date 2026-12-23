@@ -2,6 +2,43 @@ const $ = id => document.getElementById(id)
 const time = t => new Date(t*1000).toLocaleString()
 const pct = n => (100*n).toFixed(1)+'%'
 let page=1,response_page=1, state, timer, version=0
+const glyphs={
+ home:'M3 10 12 3l9 7v11h-6v-7H9v7H3Z',
+ lab:'m12 2 9 5v10l-9 5-9-5V7Zm-9 5 9 5 9-5m-9 5v10M8 5l9 5',
+ traffic:'M2 12h5l3-8 4 16 3-8h5',
+ responses:'M4 4v6h6M4 10a9 9 0 1 1 1 7m7-10v6l3 2',
+ risk:'M12 2 3 6v6q0 6 9 10 9-4 9-10V6ZM8 12l3 3 5-6',
+ alerts:'M12 3 2 21h20L12 3Zm0 6v5m0 3v.4',
+ camera:'M2 6h13v12H2ZM15 10l7-4v12l-7-4Z',
+ plug:'M8 3v6m8-6v6M5 9h14v2a7 7 0 0 1-14 0Zm7 9v4',
+ light:'M9 18h6m-6 3h6M9 15C9 12 5 12 5 8a7 7 0 1 1 14 0c0 4-4 4-4 7Z',
+ device:'M5 5h14v14H5ZM9 9h6v6H9ZM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3',
+ sun:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M7 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0',
+ moon:'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z',
+ download:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
+ evaluate:'M3 3v18h18M8 16v-5m5 5V5m5 11V9'
+}
+const icon=k=>'<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+(glyphs[k]||glyphs.device)+'"/></svg>'
+const root=document.documentElement
+function theme(light){
+  root.dataset.theme=light?'light':'dark'
+  $('theme').innerHTML=icon(light?'moon':'sun')
+  $('theme').title='Switch to '+(light?'dark':'light')+' theme'
+  $('theme').setAttribute('aria-label',$('theme').title)
+}
+try{theme(localStorage.getItem('haven-theme')==='light')}catch{theme(false)}
+$('theme').onclick=()=>{
+  theme(root.dataset.theme!=='light')
+  try{localStorage.setItem('haven-theme',root.dataset.theme)}catch{}
+  if(state?.events&&$('plot').offsetWidth)plot(state)
+}
+for(const link of $('pages').children){
+  link.insertAdjacentHTML('afterbegin',icon(link.hash.slice(1)))
+  $('quick').append(link.cloneNode(true))
+}
+for(const action of document.querySelectorAll('.workspaceBar a,#evaluate'))
+  action.insertAdjacentHTML('afterbegin',icon(action.id||'download'))
+const token=name=>getComputedStyle(root).getPropertyValue('--'+name).trim()
 function toast(message) {
   $('toast').textContent=message
   $('toast').hidden=false
@@ -159,7 +196,7 @@ function authMode(create){
   $('signupFields').hidden=$('nameHelp').hidden=$('confirm').disabled=!create
   $('password').autocomplete=create?'new-password':'current-password'
   $('password').value=$('confirm').value=$('authError').textContent=''
-  $('submitAuth').textContent=create?'Create account':'Sign in →'
+  $('submitAuth').textContent=create?'Create account':'Sign in'
   $('switchAuth').textContent=create?'Back to sign in':'Create account'
 }
 $('switchAuth').onclick=()=>authMode(!signup)
@@ -184,7 +221,7 @@ $('login').onsubmit=async e=>{
     hidePasswords()
     $('password').value=''
     await refresh()
-    if(state.role!=='viewer'&&state.spaceId!=='empty')scanNearby()
+    if(state.role!=='viewer'&&state.spaceId!=='empty')scanNearby(true)
   }catch(error){$('authError').textContent=error.message}
   finally{$('forgot').disabled=$('submitAuth').disabled=$('switchAuth').disabled=false}
 }
@@ -519,6 +556,15 @@ function showPage(){
     if(link===active)link.setAttribute('aria-current','page')
     else link.removeAttribute('aria-current')
   }
+  const home=active.hash==='#home'
+  $('overview').hidden=!home
+  $('pageHeading').hidden=home
+  $('pageHeading').textContent=active.textContent
+  Array.from($('quick').children).forEach((a,i)=>{
+    a.hidden=links[i].hidden
+    if(a.hash===active.hash)a.setAttribute('aria-current','page')
+    else a.removeAttribute('aria-current')
+  })
   document.querySelectorAll('[data-page]').forEach(el=>el.hidden='#'+el.dataset.page!==active.hash)
   if(active.hash==='#traffic'&&state?.events)plot(state)
 }
@@ -592,28 +638,28 @@ function plot(s){
   const device=s.devices.find(d=>d.device===pick.value)
   const peak=Math.max(4,Math.ceil(Math.max(device?.rate||0,...rows.map(e=>e.flow.rate))*1.1/4)*4)
   const height=rate=>386-354*rate/peak
-  c.font='23px Arial'
+  c.font='24px '+token('font')
   for(let i=0;i<=4;i++){
     const y=height(peak*i/4)
-    c.strokeStyle='#293a48';c.beginPath();c.moveTo(88,y);c.lineTo(w,y);c.stroke()
-    c.fillStyle='#abc2d6';c.fillText(peak*i/4,4,y+7,78)
+    c.strokeStyle=token('line');c.beginPath();c.moveTo(88,y);c.lineTo(w,y);c.stroke()
+    c.fillStyle=token('mute');c.fillText(peak*i/4,4,y+7,78)
   }
   if(device){
     const y=height(device.rate)
-    c.setLineDash([10,10]);c.lineWidth=3;c.strokeStyle='#d6e2ef'
+    c.setLineDash([10,10]);c.lineWidth=3;c.strokeStyle=token('ink')
     c.beginPath();c.moveTo(88,y);c.lineTo(w,y);c.stroke();c.setLineDash([])
   }
   s.devices.forEach((d,i)=>{
     const last=rows.findLast(e=>e.device===d.device)
     if(!last)return
-    const color='hsl('+((165+i*137)%360)+' 75% 69%)'
+    const color='hsl('+((165+i*137)%360)+' 70% '+(root.dataset.theme==='light'?30:71)+'%)'
     const item=document.createElement('div'),name=document.createElement('b'),detail=document.createElement('p')
-    name.textContent='● '+d.name
+    name.textContent=d.name
     name.style.color=color
     detail.textContent='Latest '+last.flow.rate.toFixed(1)+' · Usual '+d.rate+' packets/s'
     item.append(name,detail)
     $('legend').append(item)
-    c.strokeStyle=color;c.lineWidth=5;c.beginPath()
+    c.strokeStyle=color;c.lineWidth=4;c.beginPath()
     rows.forEach((e,j)=>{
       if(e.device!==d.device)return
       const x=rows.length===1?w/2:110+(w-146)*j/(rows.length-1),y=height(e.flow.rate)
@@ -632,16 +678,21 @@ function plot(s){
     if(!e.title&&!selected)continue
     c.save();c.translate(x,y)
     if(selected){
-      c.strokeStyle='#fff';c.lineWidth=3;c.beginPath();c.arc(0,0,20,0,Math.PI*2);c.stroke()
-      c.fillStyle='#fff';c.textAlign=x>w/2?'right':'left'
+      c.strokeStyle=token('ink');c.lineWidth=3;c.beginPath();c.arc(0,0,20,0,Math.PI*2);c.stroke()
+      c.fillStyle=token('ink');c.textAlign=x>w/2?'right':'left'
       c.fillText('Run #'+e.id,x>w/2?-24:24,y<90?38:-24)
     }
-    c.rotate(Math.PI/4);c.fillStyle=e.title?'#ff818a':'#fff';c.fillRect(-9,-9,18,18)
+    c.rotate(Math.PI/4);c.fillStyle=e.title?token('red'):token('ink');c.fillRect(-9,-9,18,18)
     c.restore()
   }
 
 }
 function render(s){
+  // Polling replaces rows. Preserve keyboard focus only on the same action and record.
+  const focused=document.activeElement
+  const group=focused.closest('#alerts,#actions,#devices,#labDevices,#alertPages,#responsePages')
+  const focusKey=focused.tagName==='BUTTON'?JSON.stringify([focused.dataset,focused.textContent]):null
+
   if(state && state.name!==s.name){location.reload();return}
   if(!state){
     $('kind').replaceChildren(...Object.entries(s.kinds).map(([key,label])=>new Option(label+' · '+key,key)))
@@ -683,15 +734,16 @@ function render(s){
   if(s.role!=='viewer')tabHeaders['X-Haven-Space']=s.spaceId
   renderSensors(s)
   $('personal').hidden=!s.personal||s.role==='viewer'
-  $('connection').textContent=s.connected===null?'PERSONAL WORKSPACE':s.connected?'●  MQTT CONNECTED':'○  BROKER OFFLINE'
+  $('connection').textContent=s.connected===null?'Personal workspace':s.connected?'MQTT connected':'Broker offline'
   updateNearby(s)
   $('simulate').hidden=s.role==='viewer'||!s.cases.length
   if(JSON.stringify([...$('case').options].map(o=>o.value))!==JSON.stringify(s.cases)){
     $('case').replaceChildren(...s.cases.map(k=>new Option(k,k)))
   }
-  $('kpis').innerHTML=[['Home risk',s.risk+' / 100'],['Observations',s.total],['Alerts',s.count]].map(([name,n])=>
-    '<div class="card"><span>'+name+'</span><div class="number">'+n+'</div></div>').join('')
+  $('kpis').innerHTML=[['Home risk',s.risk+' / 100'],['Observations',s.total],['Alerts',s.count]].map(([name,n],i)=>
+    '<div class="card">'+icon(['risk','traffic','alerts'][i])+'<span>'+name+'</span><div class="number">'+n+'</div></div>').join('')
   const wire=s.capture||{count:0,size:0,denied:0,latest:[],checks:{}}
+  $('packets').querySelector('summary').textContent='Lab packets ('+wire.count+')'
   $('wireCounts').textContent=wire.count+' packets · '+wire.size+' payload bytes · '+wire.denied+' rejected by policy'
   $('wireLog').replaceChildren(...wire.latest.map(x=>{
     const line=document.createElement('p')
@@ -703,16 +755,16 @@ function render(s){
     if(!checks)return ''
     const names={nonroot:'Non-root',readonly:'Read-only filesystem',noCaps:'Capabilities dropped',noPrivileges:'Privilege escalation disabled'}
     const failed=Object.keys(names).filter(k=>!checks[k])
-    return '<p>Docker checks · '+(4-failed.length)+'/4 passed<br>'+(failed.length?'Review '+failed.map(k=>names[k]).join(', '):Object.values(names).join(' · '))+'</p>'
+    return '<p><b>Docker checks</b> '+(4-failed.length)+'/4 passed<br>'+(failed.length?'Review '+failed.map(k=>names[k]).join(', '):Object.values(names).join(' · '))+'</p>'
   }
   const latestRates=new Map([...s.events].reverse().map(e=>[e.device,e.flow.rate]))
-  $('devices').innerHTML=s.devices.map(d=>`<div class="card"><div class="row"><b>${d.name}</b><i></i><span class="${d.status}">● ${d.status}</span></div>
-    ${latestRates.has(d.device)?'<p>Latest rate · '+latestRates.get(d.device).toFixed(1)+' packets/s</p>':''}
+  $('devices').innerHTML=s.devices.map(d=>`<div class="card"><div class="row">${icon(d.device)}<b>${d.name}</b><i></i><span class="${d.status}">${d.status}</span></div>
+    ${latestRates.has(d.device)?'<p class="rate"><span>Latest rate</span><b>'+latestRates.get(d.device).toFixed(1)+' packets/s</b></p>':''}
     <p>${d.ip} · Baseline ${d.rate} packets/s</p><p>${d.seen?'Last seen '+time(d.seen):'Waiting for Docker'}</p>
-    <p>Risk ${d.risk} / 100</p><progress value="${d.risk}" max="100"></progress>
+    <p class="rate"><span>Risk</span><b>${d.risk} / 100</b></p><progress aria-label="Device risk" class="${d.risk>=70?'danger':d.risk>=40?'warn':''}" value="${d.risk}" max="100"></progress>
     <p>${d.findings.length?'Lab findings · '+d.findings.join(' / '):'Risk based on your alerts'}</p>
     ${s.role!=='viewer'&&['blocked','isolated'].includes(d.status)?'<button data-restore="'+d.device+'">Restore device</button>':''}
-    ${posture(d.device)}<p>Assessment · ${d.assessment.samples} recent samples<br>${d.assessment.signals.join(' · ')||'No warning patterns observed'}</p>
+    ${posture(d.device)}<p><b>Assessment</b> ${d.assessment.samples} samples<br>${d.assessment.signals.join(' · ')||'No warning patterns observed'}</p>
     ${d.ip==='Docker'&&d.status!=='paused'?'<button data-stop="'+d.device+'">Stop Docker device</button>':''}
     ${s.personal&&s.role!=='viewer'?'<button data-remove="'+d.device+'">Remove device</button>':''}</div>`).join('')||'<p class="empty">No network flows yet</p>'
   $('labDevices').innerHTML=$('devices').innerHTML
@@ -720,12 +772,12 @@ function render(s){
   $('pages').children[1].hidden=s.role==='viewer'
   showPage()
   if(runWatch&&!$('plot').offsetWidth)checkRun(s)
-  $('alerts').innerHTML=s.alerts.map(a=>`<div class="row"><span class="${a.severity}">● ${a.severity}</span>
+  $('alerts').innerHTML=s.alerts.map(a=>`<div class="row"><span class="${a.severity}">${a.severity}</span>
     <b>${a.title}</b><span>#${a.id} · ${a.device} · ${time(a.ts)} · ${a.technique}</span><i></i>
     <button data-review="${a.id}">Review</button></div>`).join('')||'<div class="empty">No matching alerts</div>'
   page=s.page
   response_page=s.responsePage
-  $('priority').textContent=s.matched+' alerts · Highest severity first, then newest'
+  $('priority').textContent=s.matched+(s.matched===1?' alert':' alerts')+' · Highest severity first, then newest'
   paginate('alertPages',page,s.pages,n=>page=n)
   paginate('responsePages',response_page,s.responsePages,n=>response_page=n)
   const params=logParams()
@@ -736,6 +788,10 @@ function render(s){
     <span class="${a.current}">Now ${a.current}</span>
     ${s.role==='viewer'?'':'<button data-edit="'+a.id+'">Change response</button>'}
     <button data-history="${a.alert}">History</button></div>`).join('')||'<div class="empty">No matching responses</div>'
+  if(group && focusKey && !focused.isConnected && !group.closest('[hidden]')){
+    const same=Array.from(group.querySelectorAll('button')).find(b=>JSON.stringify([b.dataset,b.textContent])===focusKey)
+    same?.focus({preventScroll:true})
+  }
 }
 $('actions').onclick=async e=>{
   if(e.target.dataset.history){
@@ -744,7 +800,7 @@ $('actions').onclick=async e=>{
     if(!a)return
     const entries=await api('response/'+id+'/history')
     if($('modal').open||location.hash!=='#responses')return
-    $('details').innerHTML=`<small>ALERT #${id}</small><h2>Response history · ${a.device}</h2><p>${a.title} · Newest first</p>`
+    $('details').innerHTML=`<small>Alert #${id}</small><h2>Response history · ${a.device}</h2><p>${a.title} · Newest first</p>`
     entries.forEach((entry,i)=>{
       const row=document.createElement('div'),label=document.createElement('b'),info=document.createElement('span')
       row.className='row'
@@ -760,7 +816,7 @@ $('actions').onclick=async e=>{
   }
   const a=state.actions.find(x=>x.id===Number(e.target.dataset.edit))
   if(!a)return
-  $('details').innerHTML=`<small>ALERT #${a.alert}</small><h2>Change response · ${a.device}</h2>
+  $('details').innerHTML=`<small>Alert #${a.alert}</small><h2>Change response · ${a.device}</h2>
     <p>Current state · ${a.current}. To restore the device, open Device inventory.</p>
     <section><button data-action="blocked">Block simulated source</button><button data-action="isolated">Isolate</button></section>`
   bindResponse(a.alert,a.current)
@@ -856,7 +912,7 @@ $('alerts').onclick=e=>{
 }
 function reviewAlert(a){
   const r=a.result
-  $('details').innerHTML=`<small>ALERT #${a.id}</small><h2>${a.title} · ${a.device}</h2>
+  $('details').innerHTML=`<small>Alert #${a.id}</small><h2>${a.title} · ${a.device}</h2>
     <p>${a.severity} · MITRE ATT&CK ${a.technique} · Notification: ${a.notification}</p>
     <p>Suricata · ${r.rule||'No match'}<br>Random Forest ${pct(r.RF)} · XGBoost ${pct(r.XGB)} · ML ${r.ML?'positive':'negative'}
     <br>Deviation ${r.deviation} standard deviations · ${r.behavior?'unusual':'within range'}</p>
@@ -904,4 +960,4 @@ if(resetCode){
     if(error.message!=='Sign in again')$('authError').textContent=error.message
   })
 }
-setInterval(()=>{if(state && $('login').hidden && !$('spaceDialog').open)refresh().catch(()=>{$('connection').textContent='○  RECONNECTING'})},2500)
+setInterval(()=>{if(state && $('login').hidden && !$('spaceDialog').open)refresh().catch(()=>{$('connection').textContent='Reconnecting'})},2500)

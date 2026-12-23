@@ -1,6 +1,6 @@
 <!doctype html>
 
-<html lang="en"><head><meta charset="utf-8"><title>Haven • Smart Home IDS</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="description" content="Monitor smart home devices, investigate security alerts and review responses in Haven."><title>Haven • Smart Home IDS</title>
 
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" type="image/svg+xml" sizes="any" href="/haven.svg">
@@ -13,20 +13,30 @@
 <button id="menuToggle" type="button" aria-label="Dashboard navigation" aria-expanded="false" aria-controls="pages"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M3 5h18M3 12h18M3 19h18"/></svg></button>
 <nav hidden id="pages" aria-label="Dashboard">
 <a href="#home">Home</a><a href="#lab">Private lab</a><a href="#traffic">Traffic &amp; alerts</a><a href="#responses">Response log</a>
-</nav></div><strong><svg width="30" height="32" viewBox="0 0 32 34"><path d="M3 12L16 2L29 12V19Q29 26 16 32Q3 26 3 19Z M10 20L14 24L23 14" stroke="currentColor" stroke-width="2.5" fill="none"/></svg>Haven</strong><span>Smart Home IDS</span><i></i><span id="identity"></span><button hidden id="settings" aria-haspopup="dialog" aria-controls="emailSettings">Settings</button><button hidden id="logout">Sign out</button></header>
+</nav></div><strong><svg aria-hidden="true" width="30" height="32" viewBox="0 0 32 34"><path d="M3 12L16 2L29 12V19Q29 26 16 32Q3 26 3 19Z M10 20L14 24L23 14" stroke="currentColor" stroke-width="2.5" fill="none"/></svg>Haven</strong><span>Smart Home IDS</span><nav id="quick" aria-label="Main pages"></nav><i></i><button id="theme" aria-label="Switch theme"></button><span id="identity"></span><button hidden id="settings" aria-haspopup="dialog" aria-controls="emailSettings">Settings</button><button hidden id="logout">Sign out</button></header>
 
+<div id="access">
+<aside aria-hidden="true">
+<svg viewBox="0 0 440 380" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+<g class="outline"><path opacity="0.88" transform="translate(220 190) scale(1.0) translate(-220 -190)" d="M220 80 122 119v68Q122 262 220 306 318 262 318 187v-68Z"/><path opacity="0.71" transform="translate(220 190) scale(1.18) translate(-220 -190)" d="M220 80 122 119v68Q122 262 220 306 318 262 318 187v-68Z"/><path opacity="0.54" transform="translate(220 190) scale(1.3599999999999999) translate(-220 -190)" d="M220 80 122 119v68Q122 262 220 306 318 262 318 187v-68Z"/><path opacity="0.38" transform="translate(220 190) scale(1.54) translate(-220 -190)" d="M220 80 122 119v68Q122 262 220 306 318 262 318 187v-68Z"/><path opacity="0.21" transform="translate(220 190) scale(1.72) translate(-220 -190)" d="M220 80 122 119v68Q122 262 220 306 318 262 318 187v-68Z"/></g>
+<path d="M220 80 122 119v68Q122 262 220 306 318 262 318 187v-68Z" stroke-width="4"/>
+<path stroke-width="5" stroke-linejoin="round" d="M161 182l59-51 59 51m-103-12v60h88v-60m-64 22 15 15 26-30"/>
+<path d="M122 163H74l-27-27H20m298 27h48l27-27h27M134 228H78l-22 22H20m286-22h56l22 22h36"/>
+<g fill="currentColor"><circle cx="20" cy="136" r="5"/><circle cx="420" cy="136" r="5"/><circle cx="20" cy="250" r="5"/><circle cx="420" cy="250" r="5"/></g>
+</svg>
+<h2>Smart home security</h2><p>Monitor devices, investigate alerts and review your responses.</p></aside>
 <form id="login"><h1 id="heading">Welcome to Haven</h1><p id="intro">Sign in to monitor your smart home.</p>
 
 <label>Username<input required maxlength="30" id="name" autocomplete="username"></label>
 
-<p hidden id="nameHelp">3–30 English letters, numbers, dots, hyphens or underscores.</p>
+<p hidden id="nameHelp">3 to 30 English letters, numbers, dots, hyphens or underscores.</p>
 
 <label hidden id="emailLabel">Email<input id="email" disabled type="email" required maxlength="254" autocomplete="email"></label>
 <label>Password<input required maxlength="256" type="password" id="password" autocomplete="current-password"></label>
 
 <div hidden id="signupFields">
 
-<p id="rules">Use at least 8 characters, one uppercase letter (A–Z) and one special character such as @, # or !.</p>
+<p id="rules">Use at least 8 characters, one uppercase letter (A to Z) and one special character such as @, # or !.</p>
 
 <label>Confirm password<input disabled required maxlength="256" type="password" id="confirm" autocomplete="new-password"></label>
 
@@ -36,13 +46,13 @@
 <p hidden id="capsWarning" role="status">Caps Lock is on.</p>
 <p id="authError" class="High" role="alert"></p>
 
-<button class="primary" id="submitAuth">Sign in →</button>
+<button class="primary" id="submitAuth">Sign in</button>
 
 <button type="button" id="forgot">Forgot password?</button>
 <button type="button" id="switchAuth">Create account</button></form>
 
 <form id="recovery" hidden>
-<small>HAVEN · ACCOUNT RECOVERY</small>
+<small>Account recovery</small>
 <h1 id="resetTitle">Forgot password?</h1>
 <p id="resetIntro">Enter the email address linked to your account.</p>
 <label id="requestLabel">Email<input type="email" id="requestEmail" maxlength="254" autocomplete="email" required></label>
@@ -60,7 +70,7 @@
 <button type="button" id="backLogin">Back to sign in</button>
 </form>
 
-<main hidden id="main">
+</div><main hidden id="main">
 <section id="adminSpaces" hidden aria-label="Workspaces">
 <button id="discussionLab" aria-pressed="true">Discussion lab</button>
 <select id="spaceList" aria-label="Private workspaces" hidden></select>
@@ -70,9 +80,9 @@
 <span id="spaceHint"></span>
 </section>
 
-<section><div><small id="connection"></small><h1 id="overview" dir="auto">Home overview</h1></div><i></i>
+<section class="workspaceBar"><div><small id="connection"></small><h1 hidden id="pageHeading"></h1><h1 id="overview" dir="auto">Home overview</h1></div><i></i>
 
-<a href="/api/report.pdf" target="_blank">PDF report ↓</a><a href="/api/labels.csv">Labels ↓</a>
+<a href="/api/report.pdf" target="_blank">PDF report</a><a href="/api/labels.csv">Labels</a>
 
 <button id="evaluate">Evaluation</button></section>
 
@@ -97,7 +107,7 @@
 <button id="tgPair" hidden>Link Telegram</button>
 <button id="tgConfirm" hidden>Confirm</button>
 <button id="tgUnlink" hidden>Disconnect Telegram</button>
-<p id="pairCode" style="overflow-wrap:anywhere"></p>
+<p id="pairCode"></p>
 </section>
 <div id="securityPrefs" hidden>
 <label class="reveal"><input type="checkbox" id="securityEmail"> Email high severity alerts</label>
@@ -142,7 +152,7 @@
 <summary id="deliveryTitle">Google Apps Script · Email delivery</summary>
 <form id="deliveryForm">
 <p>Run setup in your private Haven Mail script. Enter its deployment ID and HAVEN_SECRET. Never share the signing key.</p>
-<section><a href="https://script.google.com/home" target="_blank" rel="noreferrer">Open Google Apps Script ↗</a></section>
+<section><a href="https://script.google.com/home" target="_blank" rel="noreferrer">Open Google Apps Script</a></section>
 <label>Deployment ID<input id="mailSender" type="text" required maxlength="254" autocomplete="off"></label>
 <label>Signing key<input id="mailKey" type="password" required maxlength="512" autocomplete="off"></label>
 <label>Haven admin password<input id="mailConfirm" type="password" required maxlength="256" autocomplete="current-password"></label>
@@ -155,13 +165,14 @@
 
 <section><h2>Device inventory</h2></section>
 
+<div class="grid" id="devices"></div>
 <article hidden id="physical">
 
 <h2>Live IoT devices</h2>
 
 <p>Connect a device on your home Wi-Fi. Haven reads measurements in the background while Docker is running.</p>
 
-<div id="discovery"><section><h3>Nearby on Wi-Fi</h3><button id="scan">Scan again</button></section><p id="nearStatus">Waiting for device announcements…</p><section id="nearList"></section></div>
+<div id="discovery"><section><h3>Nearby on Wi-Fi</h3><button id="scan">Scan again</button></section><p id="nearStatus" role="status">Waiting for device announcements…</p><section id="nearList"></section></div>
 
 <section hidden id="savedHub"><select id="savedEntities" aria-label="Devices from your linked hubs"></select><button id="linkSaved">Link selected device</button></section>
 
@@ -206,7 +217,7 @@
 
 </article>
 
-<div class="grid" id="devices"></div></div>
+</div>
 <div data-page="lab" hidden>
 <p id="labHint">Select a private workspace above to add Docker devices or import data.</p>
 <article hidden id="personal">
@@ -217,7 +228,7 @@
 <section><label>Docker ID<input id="dockerName" required maxlength="30" autocomplete="off"></label>
 <label>Read-only personal access token<input id="dockerToken" required type="password" maxlength="256" autocomplete="off"></label>
 <button class="primary" id="verifyDocker">Verify and link</button>
-<a href="https://app.docker.com/settings/personal-access-tokens" target="_blank" rel="noreferrer">Create token ↗</a></section>
+<a href="https://app.docker.com/settings/personal-access-tokens" target="_blank" rel="noreferrer">Create token</a></section>
 <p id="dockerError" role="status"></p></form>
 
 <p>Add a virtual device for live simulation, or import your own traffic summaries. Each device type has one history.</p>
@@ -226,7 +237,7 @@
 
 <button id="addDevice" class="primary">Start Docker device</button></section>
 
-<section><a href="/template.csv" download>CSV template ↓</a><input type="file" accept=".csv" id="dataset" aria-label="CSV dataset"><button id="importData">Import CSV</button></section>
+<section><a href="/template.csv" download>CSV template</a><input type="file" accept=".csv" id="dataset" aria-label="CSV dataset"><button id="importData">Import CSV</button></section>
 
 <p>Up to 500 rows per file. Use the device key shown in the list. Separate packet sizes with semicolons. Labels are optional.</p>
 
@@ -236,7 +247,7 @@
 
 
 
-<section><h2>Lab devices</h2><i></i><a href="#traffic">View traffic &amp; alerts →</a></section>
+<section><h2>Lab devices</h2><i></i><a href="#traffic">View traffic &amp; alerts</a></section>
 <div class="grid" id="labDevices"></div></div>
 <div data-page="traffic" hidden>
 <section id="policyControls" hidden><label for="highPolicy">High severity response</label>
@@ -245,18 +256,18 @@
 <section id="simulate"><b>Simulation</b><select id="case" aria-label="Scenario"></select><button class="primary" id="run">Run scenario</button></section>
 <div id="scenarioResult" role="status" hidden><b id="scenarioText"></b><button id="scenarioReview" hidden>Review alert</button></div>
 <article>
-<section><h2>Lab packets</h2><i></i><span>UDP · last 60 seconds</span></section>
+<details id="packets"><summary>Lab packets</summary><section><i></i><span>UDP · last 60 seconds</span></section>
 <p id="wireCounts" class="muted"></p>
 <div id="wireLog"></div>
-<p>Received Docker payloads only. The chart below shows the rates described by each sample, including simulated attacks.</p>
-<section><h2>Traffic rate</h2><i></i><select id="trafficDevice" aria-label="Traffic by device"></select></section>
+<p>Received Docker payloads only. The traffic chart shows the rates described by each sample, including simulated attacks.</p>
+</details><section><h2>Traffic rate</h2><i></i><select id="trafficDevice" aria-label="Traffic by device"></select></section>
 <p>Higher lines mean more packets per second. <b class="High">◆ Alert</b> · Dashed line = usual rate for a selected device.</p>
-<div id="legend"></div><div id="chartWrap"><canvas id="plot" aria-label="Packet rates from oldest to newest"></canvas></div>
+<div id="legend"></div><div id="chartWrap"><canvas id="plot" aria-describedby="feed legend" aria-label="Packet rates from oldest to newest"></canvas></div>
 <div id="feed"></div></article>
-<section><h2>Alerts</h2><i></i><input placeholder="Search device, alert or ID" id="q" maxlength="100"><select id="level" aria-label="Severity"><option value="">All severities</option><option>High</option><option>Medium</option><option>Low</option></select></section>
+<section><h2>Alerts</h2><i></i><input aria-label="Search alerts" placeholder="Search device, alert or ID" id="q" maxlength="100"><select id="level" aria-label="Severity"><option value="">All severities</option><option>High</option><option>Medium</option><option>Low</option></select></section>
 
 <p id="priority"></p><article id="alerts"></article><nav class="pager" aria-label="Alert pages" id="alertPages"></nav></div>
-<div data-page="responses" hidden><h2>Response log</h2>
+<div data-page="responses" hidden>
 <p>One row per alert. Filters apply to the latest response. Restore devices from Device inventory. History includes device restores.</p>
 <section id="logFilters">
 <label>Search<input id="logSearch" type="search" maxlength="100" placeholder="Device, alert or ID"></label>
@@ -271,7 +282,7 @@
 
 </main>
 
-<dialog id="modal"><button id="close">Close ×</button><div id="details"></div></dialog><div hidden id="toast" role="status"></div>
+<dialog id="modal" aria-label="Investigation details"><button id="close">Close ×</button><div id="details"></div></dialog><div hidden id="toast" role="status"></div>
 
 </body></html>
 

@@ -88,3 +88,28 @@ Personal workspace update. All 15 unit tests passed. Isolated user and admin bro
 Unified selector verified in isolated Chromium for both user and admin. Personal workspace appears alongside other private spaces and reflects renames and deletions. Discussion lab keeps a separate admin button. All 15 unit tests passed.
 16 unit tests passed. Isolated settings_reset.py used simulated email to exercise first-email admin enrollment and existing user recovery, session isolation, invalid codes and login after reset. The running Settings form and Back button were verified without sending email.
 For the Google Apps Script integration, run the recovery tests offline and follow MAIL.md for a separate inbox check.
+
+## Console redesign verification, 23 December 2026
+
+The Windows checkout has a local screenshot gallery at ux-review/comparison.html. The gallery and design skills are excluded from releases. The before run used the original frontend on an isolated Compose stack. Different observation counts are expected between runs.
+
+| Priority | Baseline problem | Decision |
+|---|---|---|
+| 1 | Focus treatment missing, weak input edges, inline style rejected by CSP | Visible focus ring, stronger borders, disabled fill and ink, move styling to CSS. Keep permission checks and IDs. |
+| 2 | Page changes retained the home heading. Discovery pushed inventory down. | Page-specific title, role-filtered desktop shortcuts alongside mobile menu, inventory first, automatic discovery failures shown in context. |
+| 3 | Repeated panels, low information contrast, competing packet log and chart | Joined KPI strip, aligned rates, risk and severity labels, accessible light and dark tokens, collapsible datagram details, distinct chart series. |
+
+UI UX Pro Max design-system search used density 8 and motion 2. Applied its application navigation, filter and summary guidance. Rejected the neon cyberpunk palette in favor of neutral navy, mint, amber, rose and blue on a four-pixel spacing rhythm. Hallmark guided the audit, interaction states and visual restraint. The original Haven shield is extended as a home security mark on desktop sign-in. No external font, chart service, analytics, runtime dependency or backend change was added.
+
+Chromium checks used isolated databases and generated accounts. No live integration credentials were used. The 26 unit tests and browser.py, dashboard_pages.py, signup.py, named_spaces.py, admin_spaces.py, settings.py, settings_reset.py and wifi.py passed. Mail tests used a disposable outbox, a simulated clock for the resend interval and a mock reset link. Wi-Fi tests used isolated HTTP fixtures and an internal MQTT publisher. Physical devices and external delivery were not exercised. The initial monitoring run reused a test Grafana volume with different temporary credentials. A separate fresh test project passed. Signup rate limits and mail cooldowns required independent test fixtures.
+
+Tested admin, operator and viewer at 320, 375, 425, 768, 1024, 1280, 1440 and 1920 CSS pixels. No document-level horizontal overflow was measured. Reviewed dark and light views. The helper-free screenshot stack returned expected 503 responses for Wi-Fi discovery. No uncaught page errors were observed. Keyboard checks covered visible focus, menu navigation, Escape and focus return. Axe WCAG 2 A/AA and 2.1 A/AA scans reported no violations in login, registration, home, light home, private lab, traffic, responses, settings and change password. This sample does not establish full accessibility compliance.
+
+Hallmark sloplint in app scope used a temporary HTML copy with linked CSS embedded for analysis. Its before and kept runs retained 12/12 links and 53/53 fields. Failures fell from 49 to zero. One visual review flag remains for the brand illustration. The heading comparison flags Lab packets (now a summary) and Response log (now the active page heading). Both remain available. Authenticated screenshots came from the running Chromium tests. JavaScript syntax checks passed for both scripts. This project has no separate TypeScript or frontend bundler step.
+
+Local rollback on the original machine, while the saved image exists, uses the following commands. This restarts the API and may require sign-in. Keep the state volume and environment. For a source rollback revert only the UI commit after reviewing any subsequent edits.
+
+```powershell
+docker image tag homeids:pre-ui-23 homeids:local
+docker compose up -d --no-deps --no-build --wait api
+```
