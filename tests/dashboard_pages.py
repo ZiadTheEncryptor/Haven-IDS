@@ -39,7 +39,8 @@ with sync_playwright() as pw:
         p.fill("#spaceName",title)
         p.click("#createSpace")
         expect(p.locator("#overview")).to_have_text(title)
-        p.click("#menuToggle")
+        if p.locator("#menuToggle").is_visible():
+            p.click("#menuToggle")
         p.click('#pages a[href="#lab"]')
         expect(p.locator("#addDevice")).to_be_visible()
         header,normal,alert=p.request.get(url+"/template.csv").text().splitlines()
@@ -47,7 +48,8 @@ with sync_playwright() as pw:
         p.set_input_files("#dataset",dict(name="test.csv",mimeType="text/csv",buffer=csv.encode()))
         p.click("#importData")
         expect(p.locator("#labDevices .card")).to_have_count(2)
-        p.click("#menuToggle")
+        if p.locator("#menuToggle").is_visible():
+            p.click("#menuToggle")
         p.click('#pages a[href="#traffic"]')
         expect(p.locator("#plot")).to_be_visible()
         p.select_option("#trafficDevice","camera")
@@ -71,7 +73,8 @@ with sync_playwright() as pw:
         p.click('[data-action="isolated"]')
         p.wait_for_function("()=>state.matched===6")
         expect(p.locator('[data-review="'+aid+'"]')).to_have_count(0)
-        p.click("#menuToggle")
+        if p.locator("#menuToggle").is_visible():
+            p.click("#menuToggle")
         p.click('#pages a[href="#responses"]')
         expect(p.locator("#actions")).to_contain_text("Now isolated")
         p.fill("#logSearch","missing-device")
@@ -82,11 +85,13 @@ with sync_playwright() as pw:
         p.locator("[data-edit]").first.click()
         expect(p.locator('[data-action="active"]')).to_have_count(0)
         p.click("#close")
-        p.click("#menuToggle")
+        if p.locator("#menuToggle").is_visible():
+            p.click("#menuToggle")
         p.click('#pages a[href="#home"]')
         p.click('#devices [data-restore="plug"]')
         expect(p.locator('#devices [data-restore="plug"]')).to_have_count(0)
-        p.click("#menuToggle")
+        if p.locator("#menuToggle").is_visible():
+            p.click("#menuToggle")
         p.click('#pages a[href="#responses"]')
         expect(p.locator("#actions .row").first).to_contain_text("Now active")
         expect(p.locator("#actions .row")).to_have_count(1)
@@ -110,7 +115,8 @@ with sync_playwright() as pw:
         p.click("#logClear")
         expect(p.locator("#actions .row")).to_have_count(1)
         expect(p.locator("#simulate")).to_be_hidden()
-        p.click("#menuToggle")
+        if p.locator("#menuToggle").is_visible():
+            p.click("#menuToggle")
         p.click('#pages a[href="#traffic"]')
         p.select_option("#trafficDevice","plug")
         p.select_option("#case",label="DoS · camera")
@@ -126,7 +132,8 @@ with sync_playwright() as pw:
         p.click('[data-action="blocked"]')
         expect(p.locator("#scenarioResult")).to_be_hidden()
         expect(p.locator("#logDanger option")).to_have_count(4)
-        p.click("#menuToggle")
+        if p.locator("#menuToggle").is_visible():
+            p.click("#menuToggle")
         p.click('#pages a[href="#responses"]')
         p.select_option("#logDanger",label="High")
         p.wait_for_function("()=>state.actions.length && state.actions.every(a=>a.severity==='High')")
@@ -134,18 +141,22 @@ with sync_playwright() as pw:
         print("PASS navigation, alerts, filters, scenario, no tooltip")
         p.reload()
         expect(p.locator("#actions")).to_be_visible()
-        p.click("#menuToggle")
+        if p.locator("#menuToggle").is_visible():
+            p.click("#menuToggle")
         p.click('#pages a[href="#home"]')
         expect(p.locator("#devices")).to_be_visible()
         p.click('#devices [data-restore="camera"]')
         expect(p.locator('#devices [data-restore="camera"]')).to_have_count(0)
-        p.click("#menuToggle")
+        if p.locator("#menuToggle").is_visible():
+            p.click("#menuToggle")
         p.click('#pages a[href="#traffic"]')
         p.fill("#q","")
         p.wait_for_function("()=>state.matched===13")
-        p.click("#menuToggle")
+        if p.locator("#menuToggle").is_visible():
+            p.click("#menuToggle")
         p.click('#pages a[href="#home"]')
-        p.click("#menuToggle")
+        if p.locator("#menuToggle").is_visible():
+            p.click("#menuToggle")
         p.click('#pages a[href="#traffic"]')
         p.select_option("#highPolicy","isolated")
         p.wait_for_function("()=>state.responseMode==='isolated'")
@@ -157,7 +168,8 @@ with sync_playwright() as pw:
         if admin:
             p.click("#discussionLab")
             expect(p.locator("#discussionLab")).to_have_attribute("aria-pressed","true")
-            p.click("#menuToggle")
+            if p.locator("#menuToggle").is_visible():
+                p.click("#menuToggle")
             p.click('#pages a[href="#traffic"]')
             p.select_option("#case",label="DoS · camera")
             p.click("#run")

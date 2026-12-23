@@ -46,7 +46,8 @@ with sync_playwright() as pw:
     p.select_option("#spaceList",value="personal")
     expect(p.locator("#spaceList")).to_have_value("personal")
     expect(p.locator("#devices .card")).to_have_count(0)
-    p.click("#menuToggle")
+    if p.locator("#menuToggle").is_visible():
+        p.click("#menuToggle")
     p.click('#pages a[href="#lab"]')
     expect(p.locator("#dockerLink")).to_be_visible()
     expect(p.locator("#kind option")).to_have_count(17)

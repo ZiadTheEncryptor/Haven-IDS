@@ -34,7 +34,6 @@ $('theme').onclick=()=>{
 }
 for(const link of $('pages').children){
   link.insertAdjacentHTML('afterbegin',icon(link.hash.slice(1)))
-  $('quick').append(link.cloneNode(true))
 }
 for(const action of document.querySelectorAll('.workspaceBar a,#evaluate'))
   action.insertAdjacentHTML('afterbegin',icon(action.id||'download'))
@@ -520,16 +519,24 @@ $('dockerForm').onsubmit=async e=>{
   }catch(err){$('dockerError').textContent=err.message}
   finally{$('dockerToken').value='';$('verifyDocker').disabled=false}
 }
+const desktopNav=matchMedia('(min-width:1120px)')
 function menu(open){
-  $('pages').hidden=!open
+  $('menuToggle').hidden=desktopNav.matches
+  $('pages').hidden=!desktopNav.matches&&!open
   $('menuToggle').setAttribute('aria-expanded',String(open))
 }
+desktopNav.addEventListener('change',()=>{
+  const hadFocus=$('navBox').contains(document.activeElement)
+  menu(false)
+  if(hadFocus)(desktopNav.matches?$('pages').querySelector('[aria-current]'):$('menuToggle'))?.focus()
+})
+menu(false)
 $('menuToggle').onclick=()=>menu($('pages').hidden)
 $('pages').onclick=()=>menu(false)
 document.addEventListener('click',e=>{if(!$('navBox').contains(e.target))menu(false)})
 $('navBox').onfocusout=e=>{if(e.relatedTarget&&!$('navBox').contains(e.relatedTarget))menu(false)}
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&!$('pages').hidden){menu(false);$('menuToggle').focus()}
+  if(e.key==='Escape'&&!desktopNav.matches&&!$('pages').hidden){menu(false);$('menuToggle').focus()}
 })
 function dateBoundary(id,next=false){
   const day=$(id).value
@@ -560,11 +567,6 @@ function showPage(){
   $('overview').hidden=!home
   $('pageHeading').hidden=home
   $('pageHeading').textContent=active.textContent
-  Array.from($('quick').children).forEach((a,i)=>{
-    a.hidden=links[i].hidden
-    if(a.hash===active.hash)a.setAttribute('aria-current','page')
-    else a.removeAttribute('aria-current')
-  })
   document.querySelectorAll('[data-page]').forEach(el=>el.hidden='#'+el.dataset.page!==active.hash)
   if(active.hash==='#traffic'&&state?.events)plot(state)
 }

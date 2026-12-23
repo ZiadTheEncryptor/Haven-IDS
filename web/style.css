@@ -141,15 +141,16 @@ header:has(#navBox:not([hidden])) strong+span{display:none}
 header button{font-size:13px}
 #theme{padding:8px}
 #identity{max-width:16ch;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#quick,#navBox[hidden]~#quick{display:none}
 #pages{background:var(--panel);border-radius:8px;box-shadow:none}
 #pages a{justify-content:flex-start;color:var(--mute)}
 #pages a:hover,#pages a[aria-current],.pager button[aria-current]{background:var(--tint);color:var(--mint);border-color:var(--mint)}
 nav svg{color:inherit}
 @media(min-width:1120px){
- #quick{display:flex;gap:4px;margin-left:16px}
- #quick a{background:none;color:var(--mute);border-color:transparent}
- #quick a:hover,#quick a[aria-current]{color:var(--mint);background:var(--tint)}
+ header strong{order:-1}
+ #navBox{min-width:0}
+ #pages{position:static;display:flex;gap:4px;margin-left:12px;width:auto;padding:0;border:0;background:none}
+ #pages a{background:none;color:var(--mute);border-color:transparent}
+ #pages a:hover,#pages a[aria-current]{color:var(--mint);background:var(--tint)}
 }
 main{width:min(92%,1388px);margin:24px auto}
 #adminSpaces{padding-bottom:16px;border-bottom:1px solid var(--line);font-size:13px}
@@ -274,7 +275,7 @@ footer{font-size:13px}
 #channels #aiToggle{flex-shrink:0}
 #emailSettings details[open]>summary{font-weight:700}
 #identity:empty{display:none}
-#quick svg,#pages svg,.workspaceBar svg{pointer-events:none}
+#pages svg,.workspaceBar svg{pointer-events:none}
 #devices .card,#labDevices .card{display:flex;flex-direction:column;align-items:stretch}
 #devices progress,#labDevices progress{margin:8px 0 4px}
 #devices .card p:nth-last-of-type(2),#labDevices .card p:nth-last-of-type(2){padding-top:12px;border-top:1px solid var(--line)}
@@ -289,7 +290,7 @@ footer{font-size:13px}
 .card .rate b{font-size:14px;margin:0}
 .card .rate span{font-size:13px}
 .card .rate:first-of-type b{font-size:17px}
-#quick a{white-space:nowrap}
+#pages a{white-space:nowrap}
 #actions .row>div{min-width:0}
 #actions .row p{margin-top:4px}
 #alerts .row>span:nth-child(3){flex:1 1 260px}

@@ -32,7 +32,8 @@ with sync_playwright() as pw:
     expect(p.locator("#login")).to_be_visible()
     login("admin")
     print("HTTPS, login, viewer restrictions, inventory OK")
-    p.click("#menuToggle")
+    if p.locator("#menuToggle").is_visible():
+        p.click("#menuToggle")
     p.click('#pages a[href="#traffic"]')
     for case in state()["cases"]:
         previous=state()
@@ -51,7 +52,8 @@ with sync_playwright() as pw:
         if s["auto"]:
             req.post(url+"/api/device/restore?device="+a["device"],headers=headers)
         print(case,"OK")
-    p.click("#menuToggle")
+    if p.locator("#menuToggle").is_visible():
+        p.click("#menuToggle")
     p.click('#pages a[href="#traffic"]')
     p.fill("#q","Unauthorized MQTT")
     p.locator('[data-review="'+str(a["id"])+'"]').click()
@@ -62,7 +64,8 @@ with sync_playwright() as pw:
     expect(p.locator("#devices")).to_contain_text("blocked")
     assert req.post(url+"/api/response/"+str(a["id"])+"?state=active",headers=headers).status==422
     assert req.post(url+"/api/run?case=Unauthorized%20MQTT",headers=headers).status==409
-    p.click("#menuToggle")
+    if p.locator("#menuToggle").is_visible():
+        p.click("#menuToggle")
     p.click('#pages a[href="#responses"]')
     p.locator("#actions button").first.click()
     p.click('[data-action="isolated"]')
@@ -72,7 +75,8 @@ with sync_playwright() as pw:
     t=seen()
     time.sleep(5)
     assert seen()==t
-    p.click("#menuToggle")
+    if p.locator("#menuToggle").is_visible():
+        p.click("#menuToggle")
     p.click('#pages a[href="#home"]')
     p.click('#devices [data-restore="plug"]')
     time.sleep(5)

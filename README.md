@@ -10,7 +10,7 @@
 
 ## Console appearance
 
-The sun or moon in the header switches between light and dark palettes on this browser. Use the desktop page shortcuts or the menu next to Haven. The inventory shows current and usual rates, risk and container checks. Expand **Lab packets** under Traffic & alerts for recent datagrams. The chart shows simulated sample rates. Keyboard users can open the navigation with Enter and return to its trigger with Escape.
+The sun or moon in the header switches between light and dark palettes on this browser. Page links appear once, in the header on wide screens or in a menu on narrower screens. The inventory shows current and usual rates, risk and container checks. Expand **Lab packets** under Traffic & alerts for recent datagrams. The chart shows simulated sample rates. Keyboard users can open the navigation with Enter and return to its trigger with Escape.
 
 ## Follow one incident
 
@@ -239,7 +239,7 @@ A fresh admin login opens Discussion lab with its original Docker services and h
 
 ## Dashboard navigation
 
-Use the three-line menu beside Haven to switch pages.
+At 1120 CSS pixels and above, select a page in the header. Below that width, open the menu beside Haven.
 
 - **Home** shows risk, observation totals, Wi-Fi connections and device inventory.
 - **Private lab** manages Docker devices, CSV imports. Switch from Discussion lab to a private workspace to add devices.

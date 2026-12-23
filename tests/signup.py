@@ -41,7 +41,8 @@ with sync_playwright() as pw:
     expect(other.locator("#login")).to_be_visible()
     expect(other.locator("#main")).to_be_hidden()
     other.close()
-    page.click("#menuToggle")
+    if page.locator("#menuToggle").is_visible():
+        page.click("#menuToggle")
     page.click('#pages a[href="#lab"]')
     page.click("#dockerLink")
     page.fill("#dockerName","sample")
@@ -60,7 +61,8 @@ with sync_playwright() as pw:
     assert not state()["devices"]
     page.click("#addDevice")
     expect(page.locator("#devices .card")).to_have_count(1)
-    page.click("#menuToggle")
+    if page.locator("#menuToggle").is_visible():
+        page.click("#menuToggle")
     page.click('#pages a[href="#traffic"]')
     page.select_option("#case",label="DoS · camera")
     page.click("#run")
@@ -71,7 +73,8 @@ with sync_playwright() as pw:
     assert post(f"response/{aid}?state=active").status==422
     assert post("device/restore?device=camera").ok
     assert not state()["alerts"]
-    page.click("#menuToggle")
+    if page.locator("#menuToggle").is_visible():
+        page.click("#menuToggle")
     page.click('#pages a[href="#lab"]')
     page.set_input_files("#dataset",{"name":"test.csv","mimeType":"text/csv",
         "buffer":page.request.get(url+"/template.csv").body()})
@@ -112,18 +115,21 @@ with sync_playwright() as pw:
     expect(page.locator('#devices [data-remove="camera"]')).to_have_count(0)
     assert {a["device"] for a in state()["alerts"]}=={"plug"}
     assert state()["devices"][0]["device"]=="plug"
-    page.click("#menuToggle")
+    if page.locator("#menuToggle").is_visible():
+        page.click("#menuToggle")
     page.click('#pages a[href="#lab"]')
     page.select_option("#kind","thermostat")
     page.click("#addDevice")
     expect(page.locator("#devices")).to_contain_text("Smart thermostat")
     expect(page.locator("#devices .card").filter(has_text="Smart thermostat")).to_contain_text("Latest rate",timeout=12000)
-    page.click("#menuToggle")
+    if page.locator("#menuToggle").is_visible():
+        page.click("#menuToggle")
     page.click('#pages a[href="#traffic"]')
     page.select_option("#case",label="Traffic spike · thermostat")
     page.click("#run")
     expect(page.locator("#alerts")).to_contain_text("thermostat")
-    page.click("#menuToggle")
+    if page.locator("#menuToggle").is_visible():
+        page.click("#menuToggle")
     page.click('#pages a[href="#home"]')
     page.click("#scan",timeout=13000)
     expect(page.locator("#scan")).to_be_disabled()

@@ -55,7 +55,8 @@ with sync_playwright() as pw:
         assert home not in ids
         ids.append(home)
         assert post("workspaces",{"title":"  "+title+" "}).status==409
-        p.click("#menuToggle")
+        if p.locator("#menuToggle").is_visible():
+            p.click("#menuToggle")
         p.click('#pages a[href="#lab"]')
         p.select_option("#kind","thermostat")
         p.click("#addDevice")
