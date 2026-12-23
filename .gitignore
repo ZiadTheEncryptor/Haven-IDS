@@ -19,7 +19,7 @@ discovery/HavenNearby.exe
 *.docx
 *.pptx
 .haven-slides/
-AGENTS.md
+AGENTS.local.md
 state/
 
 /demo/

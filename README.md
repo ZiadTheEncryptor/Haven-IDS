@@ -2,6 +2,8 @@
 
 **A local security lab for exploring how smart devices behave, why an alert fires and what happens after a response.**
 
+**Continuing this project with Codex or another AI?** Read the [AI handoff](README_AI.md) and [contributor instructions](AGENTS.md) first. They explain the current build, data boundaries, verification and what to update after each change.
+
 [Watch the walkthrough · English captions](showcase/walkthrough.webm) · [Install Haven](#install-on-another-computer) · [Evaluation](TESTING.md) · [Engineering notes](DEVELOPMENT_STATE.md)
 
 ![Haven traffic view showing a simulated camera rate spike and its alert](showcase/traffic.png)
@@ -145,7 +147,7 @@ The scenario container returns one labelled record for each supported simulation
 
 Choose **Create account** on the login page to create a private user workspace. Usernames are case-insensitive and use 3–30 English letters, digits, dots, hyphens or underscores. New passwords require at least eight characters, an uppercase A–Z and a punctuation mark or symbol. Self-registration never grants administrator access. Each signed-in user sees only their own SQLite workspace. Admin retains the original Docker lab. Open **Private lab** and choose Start Docker device or Import CSV. Docker devices publish independently of browser polling. Use web/template.csv with any of the 17 device keys in the selector. Each key has one history. Remove device deletes that history, including CSV rows, events, alerts and responses. Stop preserves it.
 
-Refreshing the page preserves sign-in. New tabs require login. Only a reload reuses the random selector from sessionStorage for the secure HttpOnly cookie. Sign out clears both. The server enforces a two-hour expiration. Local Docker simulations continue while signed out. Link Docker Hub optionally verifies a Docker ID with a read-only personal access token at https://hub.docker.com/v2/auth/token. Only the ID persists. Unlink clears that ID. Images and containers stay on the local Docker host. Use 2–32 packet sizes separated by semicolons, a rate above zero up to 5000 packets/s, and optional Normal or Suspicious labels. Limits are 500 rows and 200 KB. Imported records use local explanations only. Personal evaluations cover labelled records, including simulations. Registered accounts persist in SQLite as individual salts and scrypt hashes. The two built-in accounts still use .env.
+Refreshing the page preserves sign-in. New tabs require login. Only a reload reuses the random selector from sessionStorage for the secure HttpOnly cookie. Sign out clears both. The server enforces a two-hour expiration. Local Docker simulations continue while signed out. Link Docker Hub optionally verifies a Docker ID with a read-only personal access token at https://hub.docker.com/v2/auth/token. Only the ID persists. Unlink clears that ID. Images and containers stay on the local Docker host. Use 2–32 packet sizes separated by semicolons, a rate above zero up to 5000 packets/s, and optional Normal or Suspicious labels. Limits are 500 rows and 200 KB. Explanations follow the operator’s AI preference. Personal evaluations cover labelled records, including simulations. Registered accounts persist in SQLite as individual salts and scrypt hashes. The two built-in accounts still use .env.
 
 See [.env.example](.env.example). The five generated secrets are required. MQTT_PASSWORD authenticates the internal broker. METRICS_KEY authorizes the Prometheus scrape. AUTO_ISOLATE defaults to false. Set it to true for automatic isolation on High alerts. Every other decision requires approval.
 
@@ -160,14 +162,14 @@ For legacy Discussion lab integrations without these encrypted files, set TELEGR
 ## Tests, shutdown and troubleshooting
 
 ```bash
-docker compose exec api python -m unittest discover -s tests -v
+docker run --rm --network none -v "${PWD}/tests:/lab/tests:ro" homeids:local python -m unittest discover -s tests -v
 docker compose build browser
 docker compose run --rm --no-deps browser
 docker compose logs --tail 50 api broker scenario
 docker compose down
 ```
 
-Run browser tests with active devices, default settings and external integrations disabled. They add labelled observations and action history to this lab. The test image includes Chromium, Playwright and FFmpeg. See [TESTING.md](TESTING.md) for results, exports and limits. Start again with `docker compose up -d --wait`. A normal shutdown preserves named volumes.
+Run browser tests only in an isolated disposable installation with active devices, default settings and external integrations disabled. They add labelled observations and action history to this lab. The test image includes Chromium, Playwright and FFmpeg. See [TESTING.md](TESTING.md) for results, exports and limits. Start again with `docker compose up -d --wait`. A normal shutdown preserves named volumes.
 
 - If Docker is unreachable, start Docker Desktop and verify `docker version` shows a Linux server. Enable Ubuntu under Resources → WSL Integration.
 - For a port conflict free 443, 8443 or 3000, or change only the host port in compose.yaml. Use the corresponding URL.
@@ -259,4 +261,4 @@ Login allows 15 attempts per account per ten minutes, resetting the account coun
 - In Settings, expand Verify email to see how verification enables password resets. Verified users can opt in to [high severity email notifications](MAIL.md).
 - On Traffic & alerts, choose the high severity response for the selected workspace. The default is manual unless the discussion lab has AUTO_ISOLATE enabled. Automatic blocking and isolation apply to new lab scenarios. CSV imports remain reviewable and never alter device policy automatically.
 - Device inventory distinguishes static lab findings from warning patterns in the most recent 60 stored observations for each device. These checks review metadata and do not inspect firmware or probe physical devices. PDF reports include the assessment.
-- Explain alert summarizes the actual model scores and baseline deviation locally. An external chat model remains optional for the discussion lab. Search Response log by device, alert, technique or actor. The dashboard keeps handled alerts out of the pending queue.
+- Explain alert summarizes the actual model scores and baseline deviation locally. Gemini is optional per operator when provisioned. Search Response log by device, alert, technique or actor. The dashboard keeps handled alerts out of the pending queue.
