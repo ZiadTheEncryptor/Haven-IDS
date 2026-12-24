@@ -130,7 +130,7 @@ Use `docker compose down` to keep the lab off across restarts. This removes the 
 3. Select **Explain alert**, then **Isolate**. Watch the camera timestamp stop while other devices continue. Open **Response log → Change response → Restore**. Show the action log.
 4. Run **Unauthorized MQTT**. Choose Block and replay. Hybrid detection drops the flagged sample. Restore via Response log → Change response to generate alerts again.
 5. Search by device or technique, change severity, export PDF and Labels. Use Evaluation to compare methods and switch to CICIoT2023. Explain why the controlled fixtures favor the rules and why public results differ.
-6. In **Detector demonstrations**, start with an active device and manual response mode. Run one case, review its detector evidence, choose Block and replay. Compare the original decision with the dropped sample in Response log → History. Restore before moving to the next case.
+6. In **Attack simulations**, start with an active device and manual response mode. Run one case, review its detector evidence, choose Block and replay. Compare the original decision with the dropped sample in Response log → History. Restore before moving to the next case.
 
 | Simulated observation | Expected signal with the default baseline |
 | --- | --- |

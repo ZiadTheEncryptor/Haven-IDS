@@ -101,7 +101,7 @@ with sync_playwright() as pw:
         p.evaluate("()=>refresh()")
         demos=p.evaluate("state.demos")
         assert len(demos)==7
-        expect(p.locator('#case optgroup[label="Detector demonstrations"] option')).to_have_count(7)
+        expect(p.locator('#case optgroup[label="Attack simulations"] option')).to_have_count(7)
         for case,expected in zip(demos,["M","B","S","BM","SM","SB","SBM"]):
             run="name=>api('run?case='+encodeURIComponent(name),{})"
             p.evaluate(run,case)

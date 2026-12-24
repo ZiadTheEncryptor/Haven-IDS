@@ -783,7 +783,7 @@ function render(s){
     const groups=[]
     for(const demo of [false,true]){
       const group=document.createElement('optgroup')
-      group.label=demo?'Detector demonstrations':'Lab scenarios'
+      group.label=demo?'Attack simulations':'Lab scenarios'
       for(const name of s.cases)if((s.demos||[]).includes(name)===demo)group.append(new Option(name,name))
       if(group.children.length)groups.push(group)
     }
