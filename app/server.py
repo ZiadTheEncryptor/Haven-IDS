@@ -757,10 +757,13 @@ async def run(case: str, role=Depends(lab_admin)):
         raise HTTPException(422,"Unknown scenario")
     d = choices[case][0]
     space=workspace(role)
-    if space.policy().get(d)!="active":
+    if space.policy().get(d) not in (("active",) if space.private else ("active","blocked")):
         raise HTTPException(409,"Restore the device first")
     try:
-        if not await fleet.request(app.state.client,space,d,case):
+        outcome = await fleet.request(app.state.client,space,d,case)
+        if outcome == "hybrid_drop":
+            return {"blocked":True}
+        if not outcome:
             raise HTTPException(409,"Sample rejected. Check device policy and Docker.")
     except (TimeoutError,OSError):
         raise HTTPException(503,"Scenario service unavailable. Check Docker.")
@@ -768,14 +771,14 @@ async def run(case: str, role=Depends(lab_admin)):
 
 
 @app.post("/api/device/restore")
-def restore_device(device: DeviceKind, role=Depends(lab_admin)):
+def restore_device(device: DeviceKind, alert:int|None=None, role=Depends(lab_admin)):
     space=workspace(role)
     try:
-        space.restore_device(device,role.partition(":")[0])
+        space.restore_device(device,role.partition(":")[0],alert)
     except LookupError:
         raise HTTPException(404,"Device missing")
     except ValueError:
-        raise HTTPException(409,"Only blocked or isolated devices can be restored.")
+        raise HTTPException(409,"Refresh Response log and restore from the latest restriction for this device.")
     return {"state":"active"}
 
 

@@ -83,6 +83,30 @@ class Pipeline(unittest.TestCase):
         gateway.remove(self.s,"camera")
         self.assertEqual(gateway.view(self.s)["count"],0)
 
+    def test_hybrid_independent_of_scenario(self):
+        from app.gateway import Fleet
+        gateway=Fleet()
+        case="DoS · camera"
+        aid,_=self.send("camera",case)
+        self.s.act(aid,"blocked","admin")
+        def accept(label, sample, uid):
+            flow=fixture("camera",sample).model_dump()
+            flow["source"]=fixture("camera",label).source
+            item=(self.s,"camera",label,"camera" if label=="Normal" else "scenario","peer",None)
+            return gateway.accept(item,uid,{"flow":flow,"checks":{}},"peer",200)
+        self.assertFalse(accept("Normal",case,"bad"))
+        self.assertTrue(accept(case,"Normal","good"))
+        import numpy as np
+        scores=np.array([[.09,.91]])
+        with patch.object(self.engine.models["RF"],"predict_proba",return_value=scores), patch.object(
+                self.engine.models["XGB"],"predict_proba",return_value=scores):
+            self.assertFalse(accept("Normal","Normal","ml-only"))
+        self.assertEqual(self.s.snapshot()["total"],2)
+        with self.assertRaises(ValueError):
+            self.s.restore_device("camera","admin",aid+1)
+        self.s.restore_device("camera","admin",aid)
+        self.assertTrue(accept("Normal",case,"after"))
+
     def test_normal(self):
         for d in ("camera","light","plug"):
             self.assertIsNone(self.send(d,uid=d))

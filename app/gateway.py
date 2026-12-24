@@ -12,8 +12,8 @@ from . import workspaces
 from .lab import Flow, PORT
 
 
-def allowed(state, peer, expected, scenario):
-    return peer == expected and (state == "active" or (state == "blocked" and not scenario))
+def allowed(state, peer, expected, private_scenario):
+    return peer == expected and (state == "active" or (state == "blocked" and not private_scenario))
 
 
 class Fleet:
@@ -83,7 +83,7 @@ class Fleet:
             with self.lock:
                 self.pending.pop(uid,None)
 
-    def accept(self, item, uid, raw, ip, size):
+    def accept(self, item, uid, raw, ip, size, detailed=False):
         space,device,case,role,expected,_ = item
         flow = Flow.model_validate(raw["flow"])
         if flow.device != device or flow.source != ("192.0.2.1" if case=="Normal" else "192.0.2.50"):
@@ -95,14 +95,19 @@ class Fleet:
             if space.private and (not row or (case=="Normal" and not db.execute(
                     "select 1 from virtual where device=?", (device,)).fetchone())):
                 return False
-            ok = allowed(row[0] if row else "active",ip,expected,case!="Normal")
+            ok = allowed(row[0] if row else "active",ip,expected,space.private and case!="Normal")
+            dropped = False
             if ok:
                 alert = space.ingest(uid,case,flow.model_dump(),db)
+                dropped = alert is False
+                ok = not dropped
         with self.lock:
             self.recent.setdefault(space.path,deque(maxlen=240)).append(dict(
                 ts=time.time(), device=device, role=role, size=size, denied=not ok, checks=checks))
         if ok and alert and not space.private:
             self.on_alert(alert)
+        if detailed and ok is False and dropped:
+            return "hybrid_drop"
         return ok
 
     async def listen(self, sock):
@@ -120,7 +125,7 @@ class Fleet:
                         continue
                     del self.pending[uid]
                 try:
-                    result = await asyncio.to_thread(self.accept,item,uid,raw,ip,len(packet))
+                    result = await asyncio.to_thread(self.accept,item,uid,raw,ip,len(packet),True)
                 except Exception:
                     logging.warning("Unable to process sample")
                     result = False

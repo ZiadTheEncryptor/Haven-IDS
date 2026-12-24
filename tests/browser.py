@@ -63,7 +63,7 @@ with sync_playwright() as pw:
     p.click('[data-action="blocked"]')
     expect(p.locator("#devices")).to_contain_text("blocked")
     assert req.post(url+"/api/response/"+str(a["id"])+"?state=active",headers=headers).status==422
-    assert req.post(url+"/api/run?case=Unauthorized%20MQTT",headers=headers).status==409
+    assert req.post(url+"/api/run?case=Unauthorized%20MQTT",headers=headers).json()["blocked"]
     if p.locator("#menuToggle").is_visible():
         p.click("#menuToggle")
     p.click('#pages a[href="#responses"]')
@@ -78,7 +78,11 @@ with sync_playwright() as pw:
     if p.locator("#menuToggle").is_visible():
         p.click("#menuToggle")
     p.click('#pages a[href="#home"]')
-    p.click('#devices [data-restore="plug"]')
+    p.evaluate("()=>location.hash='#responses'")
+    p.locator("#actions .row").filter(has_text="plug ·").first.locator("[data-edit]").click()
+    p.click('[data-action="active"]')
+    expect(p.locator("#modal")).to_be_hidden()
+    p.evaluate("()=>location.hash='#home'")
     time.sleep(5)
     assert seen()>t
     p.click("#evaluate")

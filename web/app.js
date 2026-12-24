@@ -803,7 +803,6 @@ function render(s){
     <p>${d.ip} · Baseline ${d.rate} packets/s</p><p>${d.seen?'Last seen '+time(d.seen):'Waiting for Docker'}</p>
     <p class="rate"><span>Risk</span><b>${d.risk} / 100</b></p><progress aria-label="Device risk" class="${d.risk>=70?'danger':d.risk>=40?'warn':''}" value="${d.risk}" max="100"></progress>
     <p>${d.findings.length?'Lab findings · '+d.findings.join(' / '):'Risk based on your alerts'}</p>
-    ${s.role!=='viewer'&&['blocked','isolated'].includes(d.status)?'<button data-restore="'+d.device+'">Restore device</button>':''}
     ${posture(d.device)}<p><b>Assessment</b> ${d.assessment.samples} samples<br>${d.assessment.signals.join(' · ')||'No warning patterns observed'}</p>
     ${d.ip==='Docker'&&d.status!=='paused'?'<button data-stop="'+d.device+'">Stop Docker device</button>':''}
     ${s.personal&&s.role!=='viewer'?'<button data-remove="'+d.device+'">Remove device</button>':''}</div>`).join('')||'<p class="empty">No network flows yet</p>'
@@ -857,19 +856,21 @@ $('actions').onclick=async e=>{
   const a=state.actions.find(x=>x.id===Number(e.target.dataset.edit))
   if(!a)return
   $('details').innerHTML=`<small>Alert #${a.alert}</small><h2>Change response · ${a.device}</h2>
-    <p>Current state · ${a.current}. To restore the device, open Device inventory.</p>
-    <section><button data-action="blocked">Block simulated source</button><button data-action="isolated">Isolate</button></section>`
-  bindResponse(a.alert,a.current)
+    <p>Current state · ${a.current}. ${a.current!=='active'&&a.controlling!==a.alert?'Restore from the latest restriction for this device.':''}</p>
+    <section><button data-action="blocked">Block</button><button data-action="isolated">Isolate</button>
+    ${a.current!=='active'&&a.controlling===a.alert?'<button data-action="active">Restore</button>':''}</section>`
+  bindResponse(a.alert,a.current,a.device)
   $('modal').showModal()
 }
-function bindResponse(id,current){
+function bindResponse(id,current,device){
   const buttons=[...$('details').querySelectorAll('[data-action]')]
   for(const b of buttons){
     b.disabled=b.dataset.action===current
     b.onclick=async()=>{
       buttons.forEach(x=>x.disabled=true)
       try{
-        await api('response/'+id+'?state='+b.dataset.action,{})
+        if(b.dataset.action==='active')await api('device/restore?device='+encodeURIComponent(device)+'&alert='+id,{})
+        else await api('response/'+id+'?state='+b.dataset.action,{})
         $('modal').close()
         response_page=1
         if(runWatch?.event?.id===id){
@@ -889,17 +890,6 @@ async function refresh(){
   if(id===version)render(s)
 }
 $('labDevices').onclick=$('devices').onclick=async e=>{
-  const device=e.target.dataset.restore
-  if(device){
-    const button=e.target
-    button.disabled=true
-    try{
-      await api('device/restore?device='+encodeURIComponent(device),{})
-      toast('Device restored. The alert stays in Response log.')
-      await refresh()
-    }finally{button.disabled=false}
-    return
-  }
   const id=e.target.dataset.remove
   if(id){
     if(!confirm('Remove '+id+' and permanently delete its readings, imported rows, alerts and actions?'))return
@@ -936,7 +926,12 @@ $('run').onclick=async()=>{
   runWatch=null
   try{
     const after=state.events[0]?.id||0
-    await api('run?case='+encodeURIComponent(name),{})
+    const outcome=await api('run?case='+encodeURIComponent(name),{})
+    if(outcome.blocked){
+      $('scenarioText').textContent='Blocked by hybrid detection · '+name+'. No new alert created.'
+      $('run').disabled=false
+      return refresh()
+    }
     runWatch={name,after,until:Date.now()+15000}
     $('q').value=$('level').value='';page=1
     setTimeout(refresh,400)
@@ -957,7 +952,7 @@ function reviewAlert(a){
     <p>Suricata · ${r.rule||'No match'}<br>Random Forest ${pct(r.RF)} · XGBoost ${pct(r.XGB)} · ML ${r.ML?'positive':'negative'}
     <br>Deviation ${r.deviation} standard deviations · ${r.behavior?'unusual':'within range'}</p>
     <button id="explain">Explain alert</button><p id="answer"></p>
-    ${state.role!=='viewer'?'<section><button data-action="blocked">Block simulated source</button><button data-action="isolated">Isolate</button></section>':''}`
+    ${state.role!=='viewer'?'<section><button data-action="blocked">Block</button><button data-action="isolated">Isolate</button></section>':''}`
   $('modal').showModal()
   const answer=$('answer')
   $('explain').onclick=async()=>{answer.textContent='Reading alert…';answer.textContent=(await api('explain/'+a.id,{})).text}

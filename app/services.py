@@ -112,9 +112,9 @@ def response_guide(row):
     advice="Isolate if the device itself may be compromised." if row["severity"]=="High" else "Verify the activity before restricting traffic."
     return (f"\n\nWhy {row['severity']} · "+", ".join(signals)+". "+advice+
         "\n1. Check the time, source and usual rate against expected activity."
-        "\n2. For a suspicious source, choose Block simulated source. Normal lab samples continue."
+        "\n2. Choose Block to drop samples flagged by hybrid detection in Discussion lab. Clean samples continue."
         "\n3. For full lab containment, choose Isolate. This stops lab samples only."
-        "\n4. Review Response log. After verification, use Home → Device inventory → Restore device."
+        "\n4. Review Response log. After verification, use Response log → Change response → Restore."
         "\nReal network changes require a separate verified router policy on Home. Block readings only stops collection.")
 
 

@@ -52,7 +52,11 @@ with sync_playwright() as pw:
     focus("#devices")
     expect(p.locator("#devices")).to_contain_text("isolated")
     pause(4)
-    p.click('#devices [data-restore="camera"]')
+    p.evaluate("()=>location.hash='#responses'")
+    p.locator("#actions .row").filter(has_text="camera ·").first.locator("[data-edit]").click()
+    p.click('[data-action="active"]')
+    expect(p.locator("#modal")).to_be_hidden()
+    p.evaluate("()=>location.hash='#home'")
     if p.locator("#menuToggle").is_visible():
         p.click("#menuToggle")
     p.click('#pages a[href="#responses"]')

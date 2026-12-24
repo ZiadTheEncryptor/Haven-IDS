@@ -10,12 +10,12 @@ Windows PowerShell, Docker Desktop Linux engine, Compose v5.8.1. The original Bo
 | Normal observations | Three devices, initial risk 0, no alerts | Passed |
 | Eight fixture variants | Correct family and technique for every observation | Passed via Suricata and dashboard |
 | Automatic response | High isolates and restore resumes writes | Passed with temporary SQLite |
-| Manual block and duplicate | Normal allowed, fixture rejected, no duplicate writes | Passed |
+| Manual block and duplicate | Clean samples accepted, hybrid positives dropped, no duplicate writes | Passed |
 | Metrics | Known confusion matrix and zero denominator handled | Passed |
 | Notification and AI adapters | Disabled, successful and timeout paths | Passed with simulated HTTP responses |
 | Chromium sign-in and permissions | Anonymous denied, viewer cannot act, admin can run | Passed |
 | Search, review and explanation | Matching alert and labelled offline summary | Passed |
-| Browser block and isolation | Block rejects new scenario, timestamp freezes during isolation and advances after restore | Passed |
+| Browser block and isolation | Replay reports a hybrid drop. Restore via Change response keeps the alert handled | Passed |
 | Export and UI | PDF signature, labelled CSV, metrics table, no JS errors, no overflow at 390px | Passed |
 | Grafana | Three panels and nonempty Prometheus query through Grafana | Passed |
 

@@ -104,7 +104,7 @@ class Store:
         with self.db() as db:
             return dict(db.execute("select device,state from devices"))
 
-    def restore_device(self, device, actor):
+    def restore_device(self, device, actor, alert=None):
         with self.db() as db:
             db.execute("begin immediate")
             row = db.execute("select state from devices where device=?", (device,)).fetchone()
@@ -114,13 +114,13 @@ class Store:
                 raise ValueError
             latest = db.execute("select alert from actions where device=? order by id desc limit 1",
                                 (device,)).fetchone()
-            if not latest:
+            if not latest or (alert is not None and latest[0] != alert):
                 raise ValueError
             self.change(db, latest[0], device, actor, "active")
 
     def act(self, alert, state, actor):
         if state not in ("blocked", "isolated"):
-            raise ValueError("Restore from device inventory")
+            raise ValueError("Restore from Response log")
         with self.db() as db:
             db.execute("begin immediate")
             row = db.execute("select device from alerts where id=?", (alert,)).fetchone()
@@ -148,10 +148,13 @@ class Store:
             db.execute("insert or ignore into devices values(?,?,?,?)",
                        (d,now,"active",json.dumps(self.engine.reference[d])))
             row = db.execute("select * from devices where device=?", (d,)).fetchone()
-            if row["state"] == "isolated" or (row["state"] == "blocked" and f.source == "192.0.2.50"):
+            if row["state"] == "isolated" or (self.private and row["state"] == "blocked" and f.source == "192.0.2.50"):
                 return
             history = json.loads(row["baseline"])
             result = self.engine.detect(f, history)
+            # False signals a policy drop to the receiver. None is normal for clean samples.
+            if not self.private and row["state"] == "blocked" and result["hybrid"]:
+                return False
             cursor = db.execute("""insert or ignore into events values(
                 coalesce((select max(id) from events),(select last_event from lab_reset),0)+1,
                 ?,?,?,?,?,?)""",
@@ -228,7 +231,7 @@ class Store:
             rpages = max(1,(count+4)//5)
             rp = min(rpages,max(1,response_page))
             order = " order by x.ts,x.id" if oldest else " order by x.ts desc,x.id desc"
-            actions = [dict(r) for r in db.execute("select x.*,d.state as current,a.title,a.severity"+
+            actions = [dict(r) for r in db.execute("select x.*,d.state as current,(select h.alert from actions h where h.device=x.device order by h.id desc limit 1) as controlling,a.title,a.severity"+
                 history+order+" limit ? offset ?",params+(5 if page is not None else 20,(rp-1)*5))]
             events = [dict(r) for r in db.execute("""select e.*,a.title,a.technique,a.severity,a.notification,
                 (select x.state from actions x where x.alert=e.id order by x.id desc limit 1) as handled from events e left join alerts a on a.id=e.id and not exists(select 1 from actions where alert=e.id) order by e.id desc limit 60""")]

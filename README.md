@@ -128,7 +128,7 @@ Use `docker compose down` to keep the lab off across restarts. This removes the 
 1. Allow four seconds for device heartbeats. Show the three cards, baseline rates, simulated findings, home risk and live chart.
 2. Run **DoS · camera**. A single labelled observation represents the incident. Review the newest High alert, Suricata result, ATT&CK reference, model probabilities and baseline deviation.
 3. Select **Explain alert**, then **Isolate**. Watch the camera timestamp stop while other devices continue. Open **Home → Device inventory → Restore device**. Show the action log.
-4. Run **Unauthorized MQTT**. Block the lab IP. Normal telemetry continues while the fixture source is rejected for that device. Restore it before replaying.
+4. Run **Unauthorized MQTT**. Choose Block and replay. Hybrid detection drops the flagged sample. Restore via Response log → Change response to generate alerts again.
 5. Search by device or technique, change severity, export PDF and Labels. Use Evaluation to compare methods and switch to CICIoT2023. Explain why the controlled fixtures favor the rules and why public results differ.
 6. Show the three Grafana panels. Use [the recorded demonstration](showcase/walkthrough.webm) as a backup.
 
@@ -151,7 +151,7 @@ Only the API and Grafana have host bindings and a second bridge. The broker, dev
 
 Open **Traffic & alerts → Lab packets**. Each MQTT request carries a fresh single-use ID. The receiving socket binds to the internal lab interface on UDP 38861. Haven matches the replying Compose IP and request ID to a workspace before processing a sample. A rolling window shows the last minute (up to 240 records) including payload sizes and policy decisions. No capture port is published to Windows. The monitor observes requested application datagrams, not arbitrary LAN packets.
 
-The scenario container returns one labelled record for each supported simulation. For example, a DoS rate of 1,200 packets/s describes the input to the detector. The simulator does not produce a flood. Suricata still processes offline metadata. A blocked device keeps normal samples and rejects scenario traffic. Isolation also stops regular sampling. The receiver rechecks policy inside the database transaction to reject in-flight samples. Restoration resumes sampling without reopening handled alerts. These controls apply at the Haven receiver and do not change host or router rules.
+The scenario container returns one labelled record for each supported simulation. For example, a DoS rate of 1,200 packets/s describes the input to the detector. The simulator does not produce a flood. Suricata still processes offline metadata. In Discussion lab, Block evaluates each validated sample against signatures, behavior and the combined RF/XGB vote. Any positive signal drops it before storage, baseline updates and notification. Scenario names and fixture addresses do not decide this filter. False positives can interrupt legitimate bursts. Isolation also stops regular sampling. The receiver rechecks policy inside the database transaction to reject in-flight samples. Restoration resumes sampling without reopening handled alerts. These controls apply at the Haven receiver and do not change host or router rules.
 
 **Home → Device inventory** shows recent self-reported container checks for effective user, read-only root, effective capabilities and no-new-privileges. **Live IoT devices** checks the saved connection settings for TLS and credentials without displaying any secret. These are configuration indicators, not firmware or CVE coverage. Restart the API and all simulator services together when upgrading.
 
@@ -185,7 +185,7 @@ Run browser tests only in an isolated disposable installation with active device
 
 - If Docker is unreachable, start Docker Desktop and verify `docker version` shows a Linux server. Enable Ubuntu under Resources → WSL Integration.
 - For a port conflict free 443, 8443 or 3000, or change only the host port in compose.yaml. Use the corresponding URL.
-- If the dashboard is empty, check broker logs, wait for subscriptions and restore isolated devices from Device inventory. An active device without telemetry for 15 seconds appears offline.
+- If the dashboard is empty, check broker logs, wait for subscriptions and restore isolated devices from Response log → Change response. An active device without telemetry for 15 seconds appears offline.
 - A restart invalidates JWTs. Sign in again. After a source change rebuild api and run Compose up again. If a provider fails check the environment values and network access without printing secrets.
 - This prototype keeps local history until removed by the operator. Shut it down when the demonstration is finished to avoid continuous database growth.
 
@@ -262,7 +262,7 @@ At 1120 CSS pixels and above, select a page in the header. Below that width, ope
 - **Home** shows risk, observation totals, Wi-Fi connections and device inventory.
 - **Private lab** (admin only) manages Docker devices, CSV imports. Switch from Discussion lab to a private workspace to add devices.
 - **Traffic & alerts** runs scenarios and compares the latest packet rate with the usual rate. Filtering the chart selects one device within the newest 60 readings. Alerts lists only items awaiting a response. Pages show five alerts, highest severity first and newest first on ties.
-- **Response log** shows up to five alerts per page, each with its latest response. History shows all changes to that alert, newest first. Filter by local response date, danger level and action. Sort newest or oldest first. Change response applies a new device state and preserves earlier actions. Use Restore device in Home or Private lab for blocked or isolated devices. This records the restoration in History without reopening the alert or replacing its response. Controls apply to the lab, not a physical network firewall.
+- **Response log** shows up to five alerts per page, each with its latest response. History shows all changes to that alert, newest first. Filter by local response date, danger level and action. Sort newest or oldest first. Change response applies a new device state and preserves earlier actions. Use Change response → Restore on the latest restriction for a blocked or isolated lab device. This records the restoration in History without reopening the alert or replacing its response. Controls apply to the lab, not a physical network firewall.
 
 ### Updating a previous installation
 

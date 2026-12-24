@@ -60,6 +60,16 @@ with sync_playwright() as pw:
         assert p.evaluate("async()=> (await api('state')).count")>0
         assert p.evaluate("async()=> (await api('state')).risk>0")
         old = p.evaluate("async()=> (await api('state')).alerts[0].id")
+        p.evaluate("id=>api('response/'+id+'?state=blocked',{})",old)
+        assert p.evaluate("async()=> (await api('run?case='+encodeURIComponent('DoS · camera'),{})).blocked")
+        p.evaluate("()=>refresh()")
+        expect(p.locator('#devices [data-restore]')).to_have_count(0)
+        p.evaluate("()=>location.hash='#responses'")
+        p.locator("#actions [data-edit]").first.click()
+        p.click('[data-action="active"]')
+        p.wait_for_function("()=>state.actions[0].current==='active'")
+        assert p.evaluate("id=>!state.alerts.some(a=>a.id===id)",old)
+        p.evaluate("()=>location.hash='#home'")
         p.evaluate("id=>api('response/'+id+'?state=isolated',{})",old)
         assert p.evaluate("async()=> (await api('state')).actions.length")>0
         p.click("#resetLab")

@@ -293,7 +293,7 @@
 </div>
 <div data-page="traffic" hidden>
 <section id="policyControls" hidden><label for="highPolicy">High severity response</label>
-<select id="highPolicy"><option value="manual">Ask me first</option><option value="blocked">Block simulated source</option><option value="isolated">Isolate device</option></select>
+<select id="highPolicy"><option value="manual">Ask me first</option><option value="blocked">Block</option><option value="isolated">Isolate device</option></select>
 <small>New scenarios in this workspace only. CSV imports stay manual.</small></section>
 <section id="simulate"><b>Simulation</b><select id="case" aria-label="Scenario"></select><button class="primary" id="run">Run scenario</button></section>
 <div id="scenarioResult" role="status" hidden><b id="scenarioText"></b><button id="scenarioReview" hidden>Review alert</button></div>
@@ -310,7 +310,7 @@
 
 <p id="priority"></p><article id="alerts"></article><nav class="pager" aria-label="Alert pages" id="alertPages"></nav></div>
 <div data-page="responses" hidden>
-<p>One row per alert. Filters apply to the latest response. Restore devices from Device inventory. History includes device restores.</p>
+<p>One row per alert. Filters apply to the latest response. To restore a device, choose Change response on its latest restriction. History includes restores.</p>
 <section id="logFilters">
 <label>Search<input id="logSearch" type="search" maxlength="100" placeholder="Device, alert or ID"></label>
 <label>From<input type="date" id="logFrom"></label>
