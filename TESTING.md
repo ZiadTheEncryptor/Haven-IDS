@@ -113,3 +113,7 @@ Local rollback on the original machine, while the saved image exists, uses the f
 docker image tag homeids:pre-ui-23 homeids:local
 docker compose up -d --no-deps --no-build --wait api
 ```
+
+## Discussion lab reset
+
+Run tests/reset_lab.py only in a disposable Compose stack with fresh volumes, synthetic credentials, no production mounts or integrations and the API at https://api:8443. Set DISPOSABLE_RESET_TEST=yes on the test browser container only. This destructive test checks access restrictions, cancellation, isolation, response removal, new event IDs and scenario replay.

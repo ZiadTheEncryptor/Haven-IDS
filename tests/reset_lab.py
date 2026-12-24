@@ -1,0 +1,50 @@
+"""Destructive test. Run only in the disposable havenreset24 Compose project."""
+import os
+import secrets
+from playwright.sync_api import sync_playwright, expect
+
+assert os.environ.get("DISPOSABLE_RESET_TEST") == "yes"
+with sync_playwright() as pw:
+    b = pw.chromium.launch(executable_path="/usr/bin/chromium", args=["--no-sandbox"])
+    for role in ("viewer", "operator", "admin"):
+        p = b.new_page(ignore_https_errors=True)
+        p.goto("https://api:8443")
+        if role == "operator":
+            data = dict(name="test"+secrets.token_hex(4), password="Ax!"+secrets.token_hex(12))
+            p.evaluate("data=>api('register',data)",dict(data,email=data["name"]+"@example.com"))
+        else:
+            data = dict(name=role, password=os.environ[role.upper()+"_PASSWORD"])
+        p.evaluate("async data=>{await api('login',data);sessionStorage.setItem(tabKey,tabHeaders['X-Haven-Tab']);await refresh()}",data)
+        def denied():
+            expect(p.locator("#resetLab")).to_be_hidden()
+            assert p.evaluate("""async()=> (await fetch('/api/discussion/reset',{
+                method:'POST',headers:{...tabHeaders,'Content-Type':'application/json'},
+                body:JSON.stringify({confirm:'RESET'})})).status""")==403
+        if role != "admin":
+            denied()
+            continue
+        expect(p.locator("#resetLab")).to_be_visible()
+        p.evaluate("()=>tabHeaders['X-Haven-Space']='personal'")
+        p.evaluate("()=>refresh()")
+        denied()
+        p.evaluate("()=>delete tabHeaders['X-Haven-Space']")
+        p.evaluate("()=>refresh()")
+        expect(p.locator("#devices .card")).to_have_count(3,timeout=20000)
+        p.evaluate("()=>api('run?case='+encodeURIComponent('DoS · camera'),{})")
+        assert p.evaluate("async()=> (await api('state')).count")>0
+        old = p.evaluate("async()=> (await api('state')).alerts[0].id")
+        p.evaluate("id=>api('response/'+id+'?state=isolated',{})",old)
+        assert p.evaluate("async()=> (await api('state')).actions.length")>0
+        p.once("dialog",lambda d:d.dismiss())
+        p.click("#resetLab")
+        assert p.evaluate("async()=> (await api('state')).count")>0
+        p.once("dialog",lambda d:d.accept("RESET"))
+        with p.expect_navigation():
+            p.click("#resetLab")
+        expect(p.locator("#resetLab")).to_be_visible()
+        expect(p.locator("#devices .card")).to_have_count(3,timeout=20000)
+        assert p.evaluate("state.count===0 && !state.actions.length && state.events.every(e=>e.id>"+str(old)+")")
+        p.evaluate("()=>api('run?case='+encodeURIComponent('DoS · camera'),{})")
+        assert p.evaluate("async()=> (await api('state')).count")>0
+        print("Reset, cancellation, isolation and replay passed")
+    b.close()

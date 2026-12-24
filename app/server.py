@@ -623,6 +623,20 @@ def state(q: str=Query("",max_length=100), level: str="", before: int=0, page: i
                 connected=app.state.client.is_connected() if not space.private else None)
 
 
+class LabReset(BaseModel):
+    confirm: Literal["RESET"]
+
+
+@app.post("/api/discussion/reset")
+def reset_discussion(data: LabReset, role=Depends(editable_space)):
+    if role != "admin":
+        raise HTTPException(403,"Select the admin Discussion lab first.")
+    store.reset_discussion()
+    with fleet.lock:
+        fleet.recent.pop(store.path,None)
+    return {"reset": True}
+
+
 @app.post("/api/run")
 async def run(case: str, role=Depends(editable_space)):
     choices=CASES | PERSONAL_CASES if security.role(role)=="user" else CASES

@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS virtual(device TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS paused(device TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS accounts(name TEXT PRIMARY KEY COLLATE NOCASE, salt BLOB NOT NULL, password_hash BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS devices(device TEXT PRIMARY KEY, seen REAL, state TEXT, baseline TEXT);
+CREATE TABLE IF NOT EXISTS lab_reset(id INTEGER PRIMARY KEY CHECK(id=1), last_event INTEGER);
 CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, uid TEXT UNIQUE, ts REAL, device TEXT,
  label TEXT, flow TEXT, result TEXT);
 CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY REFERENCES events, device TEXT,
@@ -63,6 +64,17 @@ class Store:
         if self.on_alert:
             for event in con.alerts:
                 self.on_alert(*event)
+
+    def reset_discussion(self):
+        if self.private:
+            raise ValueError("Discussion lab only")
+        with self.db() as db:
+            db.execute("begin immediate")
+            # Never let an old tab act on a reused alert ID.
+            db.execute("""insert or replace into lab_reset select 1,
+                coalesce(max(id),(select last_event from lab_reset),0) from events""")
+            for table in ("explanations", "actions", "alerts", "events", "devices"):
+                db.execute("delete from "+table)
 
     def response_mode(self, db):
         row=db.execute("select mode from response_policy where id=1").fetchone()
@@ -139,7 +151,9 @@ class Store:
                 return
             history = json.loads(row["baseline"])
             result = self.engine.detect(f, history)
-            cursor = db.execute("insert or ignore into events values(NULL,?,?,?,?,?,?)",
+            cursor = db.execute("""insert or ignore into events values(
+                coalesce((select max(id) from events),(select last_event from lab_reset),0)+1,
+                ?,?,?,?,?,?)""",
                                 (uid,now,d,label,f.model_dump_json(),json.dumps(result)))
             if not cursor.rowcount:
                 return

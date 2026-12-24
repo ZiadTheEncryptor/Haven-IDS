@@ -61,6 +61,17 @@ function switchSpace(id){
   location.reload()
 }
 $('discussionLab').onclick=()=>switchSpace('discussion')
+$('resetLab').onclick=async()=>{
+  if(prompt('Reset Discussion lab? This permanently clears simulated traffic, alerts, explanations and response history. All lab devices will restart active. Accounts and other workspaces stay unchanged.\n\nType RESET to confirm.')!=='RESET')return
+  $('resetLab').disabled=true
+  try{
+    await api('discussion/reset',{confirm:'RESET'})
+    location.reload()
+  }catch(err){
+    $('resetLab').disabled=false
+    toast(err.message)
+  }
+}
 $('spaceList').onchange=e=>{if(e.target.value)switchSpace(e.target.value)}
 let editingSpace=null
 function openSpaceForm(mode){
@@ -114,6 +125,7 @@ $('spaceForm').onsubmit=async e=>{
 let spaceSnapshot=''
 function renderSpaces(s){
   $('adminSpaces').hidden=s.role==='viewer'
+  $('resetLab').hidden=s.role!=='admin'||s.spaceId!=='discussion'
   $('discussionLab').hidden=s.role!=='admin'
   $('discussionLab').setAttribute('aria-pressed',String(s.spaceId==='discussion'))
   const named=s.spaces

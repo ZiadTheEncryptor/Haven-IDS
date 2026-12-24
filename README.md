@@ -12,6 +12,10 @@
 
 The sun or moon in the header switches between light and dark palettes on this browser. Page links appear once, in the header on wide screens or in a menu on narrower screens. The inventory shows current and usual rates, risk and container checks. Expand **Lab packets** under Traffic & alerts for recent datagrams. The chart shows simulated sample rates. Keyboard users can open the navigation with Enter and return to its trigger with Escape.
 
+## Start a fresh Discussion lab run
+
+As admin, select **Discussion lab**, click **Reset lab** beside it and type **RESET** to confirm. Cancel to keep the current run. Export any reports you need first. This permanently removes simulated observations, alerts, explanations, response history and learned device baselines. The three simulators resume automatically, so fresh observations appear within seconds. Accounts, settings, physical sensor readings and private workspaces are preserved. The lab itself stays in place.
+
 ## Follow one incident
 
 [Watch the 39-second walkthrough with English captions](showcase/walkthrough.webm). All readings come from simulated devices in a disposable workspace.
