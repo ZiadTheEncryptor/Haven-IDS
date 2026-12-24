@@ -61,15 +61,25 @@ function switchSpace(id){
   location.reload()
 }
 $('discussionLab').onclick=()=>switchSpace('discussion')
-$('resetLab').onclick=async()=>{
-  if(prompt('Reset Discussion lab? This permanently clears simulated traffic, alerts, explanations and response history. All lab devices will restart active. Accounts and other workspaces stay unchanged.\n\nType RESET to confirm.')!=='RESET')return
-  $('resetLab').disabled=true
+let resetting=false
+$('resetLab').onclick=()=>{
+  $('resetText').value=''
+  $('resetError').textContent=''
+  $('resetConfirm').disabled=true
+  $('resetDialog').showModal()
+}
+$('resetCancel').onclick=()=>$('resetDialog').close()
+$('resetDialog').oncancel=e=>{if(resetting)e.preventDefault()}
+$('resetText').oninput=()=>$('resetConfirm').disabled=resetting||$('resetText').value!=='RESET'
+$('resetConfirm').onclick=async()=>{
+  if(resetting||$('resetText').value!=='RESET')return
+  resetting=$('resetText').disabled=$('resetConfirm').disabled=$('resetCancel').disabled=true
   try{
-    await api('discussion/reset',{confirm:'RESET'})
+    await api('discussion/reset',{confirm:$('resetText').value})
     location.reload()
   }catch(err){
-    $('resetLab').disabled=false
-    toast(err.message)
+    resetting=$('resetText').disabled=$('resetConfirm').disabled=$('resetCancel').disabled=false
+    $('resetError').textContent=err.message
   }
 }
 $('spaceList').onchange=e=>{if(e.target.value)switchSpace(e.target.value)}

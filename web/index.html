@@ -87,6 +87,15 @@
 
 <button id="evaluate">Evaluation</button></section>
 
+<dialog id="resetDialog" aria-labelledby="resetTitle">
+<h2 id="resetTitle">Reset Discussion lab?</h2>
+<p>This permanently clears simulated traffic, alerts, explanations and response history. Lab devices restart active. Accounts and other workspaces stay unchanged.</p>
+<label for="resetText">Type RESET to confirm</label>
+<input id="resetText" autocomplete="off" spellcheck="false" autofocus>
+<p id="resetError" role="alert"></p>
+<button id="resetCancel">Cancel</button>
+<button id="resetConfirm" disabled>Reset lab</button>
+</dialog>
 <dialog aria-describedby="spaceDescription" id="spaceDialog" aria-labelledby="newSpaceTitle">
 <form id="spaceForm">
 <h2 id="newSpaceTitle">New workspace</h2>

@@ -35,12 +35,16 @@ with sync_playwright() as pw:
         old = p.evaluate("async()=> (await api('state')).alerts[0].id")
         p.evaluate("id=>api('response/'+id+'?state=isolated',{})",old)
         assert p.evaluate("async()=> (await api('state')).actions.length")>0
-        p.once("dialog",lambda d:d.dismiss())
         p.click("#resetLab")
+        p.fill("#resetText","wrong")
+        expect(p.locator("#resetConfirm")).to_be_disabled()
+        p.click("#resetCancel")
         assert p.evaluate("async()=> (await api('state')).count")>0
-        p.once("dialog",lambda d:d.accept("RESET"))
+        p.click("#resetLab")
+        expect(p.locator("#resetText")).to_have_value("")
+        p.fill("#resetText","RESET")
         with p.expect_navigation():
-            p.click("#resetLab")
+            p.click("#resetConfirm")
         expect(p.locator("#resetLab")).to_be_visible()
         expect(p.locator("#devices .card")).to_have_count(3,timeout=20000)
         assert p.evaluate("state.count===0 && !state.actions.length && state.events.every(e=>e.id>"+str(old)+")")
