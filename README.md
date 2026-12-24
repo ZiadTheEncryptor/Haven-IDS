@@ -14,7 +14,7 @@ The sun or moon in the header switches between light and dark palettes on this b
 
 ## Start a fresh Discussion lab run
 
-As admin, select **Discussion lab**, click **Reset lab** beside it then type **RESET** in the dialog and click **Reset lab** to confirm. Cancel to keep the current run. Export any reports you need first. This permanently removes simulated observations, alerts, explanations, response history and learned device baselines. The three simulators resume automatically, so fresh observations appear within seconds. Accounts, settings, physical sensor readings and private workspaces are preserved. The lab itself stays in place.
+As admin, select **Discussion lab**, click **Reset lab** beside it then type **RESET** in the dialog and click **Reset lab** to confirm. Cancel to keep the current run. Export any reports you need first. This permanently removes simulated observations, alerts, explanations, response history and learned device baselines. Device risk and Home risk start at zero. Only alerts from the last hour contribute to risk. Static lab findings remain visible for reference. The three simulators resume automatically, so fresh observations appear within seconds. Accounts, settings, physical sensor readings and private workspaces are preserved. The lab itself stays in place.
 
 ## Follow one incident
 

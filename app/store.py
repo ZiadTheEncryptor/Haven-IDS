@@ -196,7 +196,7 @@ class Store:
                 baseline = json.loads(row["baseline"])
                 devices.append(dict(assessment=self.assess(db,d),device=d,name=name,ip=ip,findings=findings,status=status,
                                     seen=row["seen"],rate=round(sum(baseline)/len(baseline),1),
-                                    risk=min(100,15*len(findings)+points)))
+                                    risk=min(100,points)))
             filters = """ from alerts a where (?=0 or a.id<?) and (?='' or a.severity=?)
                 and (a.device||' '||title||' '||technique||' '||a.id) like ?"""
             args = (before,before,level,level,"%"+query+"%")

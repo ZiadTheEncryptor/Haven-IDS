@@ -87,7 +87,7 @@ class Pipeline(unittest.TestCase):
         for d in ("camera","light","plug"):
             self.assertIsNone(self.send(d,uid=d))
         state=self.s.snapshot()
-        self.assertEqual(state["risk"],25)
+        self.assertEqual(state["risk"],0)
         self.assertEqual(len(state["devices"]),3)
         self.assertEqual(state["count"],0)
 
@@ -126,7 +126,7 @@ class Pipeline(unittest.TestCase):
         self.send("plug",uid="normal")
         self.send("plug",uid="normal")
         self.assertEqual(self.s.snapshot()["total"],2)
-        self.assertEqual(self.s.snapshot()["devices"][0]["risk"],30)
+        self.assertEqual(self.s.snapshot()["devices"][0]["risk"],15)
 
     def test_device_restore_preserves_decision(self):
         aid,_=self.send("plug","Unauthorized MQTT")

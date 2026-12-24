@@ -32,6 +32,7 @@ with sync_playwright() as pw:
         expect(p.locator("#devices .card")).to_have_count(3,timeout=20000)
         p.evaluate("()=>api('run?case='+encodeURIComponent('DoS · camera'),{})")
         assert p.evaluate("async()=> (await api('state')).count")>0
+        assert p.evaluate("async()=> (await api('state')).risk>0")
         old = p.evaluate("async()=> (await api('state')).alerts[0].id")
         p.evaluate("id=>api('response/'+id+'?state=isolated',{})",old)
         assert p.evaluate("async()=> (await api('state')).actions.length")>0
@@ -47,8 +48,12 @@ with sync_playwright() as pw:
             p.click("#resetConfirm")
         expect(p.locator("#resetLab")).to_be_visible()
         expect(p.locator("#devices .card")).to_have_count(3,timeout=20000)
+        assert p.evaluate("state.risk===0 && state.devices.every(d=>d.risk===0 && d.status==='active')")
+        expect(p.locator("#devices progress[value='0']")).to_have_count(3)
+        expect(p.locator("#kpis .number").first).to_have_text("0 / 100")
         assert p.evaluate("state.count===0 && !state.actions.length && state.events.every(e=>e.id>"+str(old)+")")
         p.evaluate("()=>api('run?case='+encodeURIComponent('DoS · camera'),{})")
         assert p.evaluate("async()=> (await api('state')).count")>0
+        assert p.evaluate("async()=> (await api('state')).risk>0")
         print("Reset, cancellation, isolation and replay passed")
     b.close()

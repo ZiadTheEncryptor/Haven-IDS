@@ -7,7 +7,7 @@ Windows PowerShell, Docker Desktop Linux engine, Compose v5.8.1. The original Bo
 | Check | Expected | Observed |
 |---|---|---|
 | Compose config, build, up and recreate | Eight running services, healthy API | Passed, persisted history after recreate |
-| Normal observations | Three devices, initial risk 25, no alerts | Passed |
+| Normal observations | Three devices, initial risk 0, no alerts | Passed |
 | Eight fixture variants | Correct family and technique for every observation | Passed via Suricata and dashboard |
 | Automatic response | High isolates and restore resumes writes | Passed with temporary SQLite |
 | Manual block and duplicate | Normal allowed, fixture rejected, no duplicate writes | Passed |
