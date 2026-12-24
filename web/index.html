@@ -111,20 +111,19 @@
 <details id="routerSettings" hidden>
 <summary>Router connection</summary>
 <p id="routerInfo"></p>
-<button type="button" id="routerGuide">Gemini · Step-by-step setup</button>
-<p id="guideAnswer" role="status"></p>
 <p id="routerState" role="status">Checking this workspace…</p>
-<p>Haven automatically uses authorized HTTPS Home Assistant connections. To connect once, use the hub address and access token. This is not a router password.</p>
+<section><button type="button" id="routerGuide">Ask Gemini</button>
+<button type="button" id="openGemini">Copy prompt &amp; open Gemini ↗</button></section>
+<p id="guideAnswer" role="status"></p>
 <form id="routerSetup">
 <label>Home Assistant IPv4 address<input required id="routerHost" list="routerHosts" placeholder="192.168.1.20" autocomplete="off"></label>
 <datalist id="routerHosts"></datalist>
 <label>Home Assistant access token<input required type="password" autocomplete="off" id="routerToken" maxlength="2048"></label>
-<small>HTTPS on port 8123. Monitoring also works without controls. For network actions use dedicated switch.haven_block_DEVICE or switch.haven_isolate_DEVICE policies. Connecting never changes network access.</small>
 <p role="alert"></p>
 <button class="primary" id="routerSave">Check and save</button>
 <button type="button" id="routerForget" hidden>Forget saved hub</button>
 </form>
-<small>Forgetting removes this saved connection only. Restore access first. Other linked device hubs remain available automatically.</small>
+
 </details>
 <section id="channels" hidden>
 <h3>Notifications &amp; AI</h3>

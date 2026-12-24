@@ -39,6 +39,7 @@ async function refreshRouter(force=false){
     if(version!==routerVersion)return
     sensorEl('routerForget').hidden=!result.saved
     sensorEl('routerSave').textContent=result.saved?'Check and replace':'Check and save'
+    routerMode=result.controls.length?'controls':result.connected?'monitoring':result.saved?'offline':'setup'
     const n=result.controls.length
     const trackers=result.devices.filter(x=>x.present===true)
     const presence=sensorEl('presenceSummary')
@@ -98,7 +99,8 @@ sensorEl('routerForget').onclick=()=>saveRouter(true)
 function renderSensors(s){
   refreshRouter()
   sensorEl('routerInfo').textContent=!s.router?'Waiting for Windows discovery':
-    !s.router.connected?'No Wi-Fi gateway detected':s.router.model||'Gateway detected · model not advertised'
+    !s.router.connected?'No supported gateway detected':
+    [s.router.medium,s.router.model||'Gateway detected · model not advertised',s.router.ap?'Access point · '+s.router.ap:''].filter(Boolean).join(' · ')
   sensorEl('physical').hidden=s.role==='viewer'
   const cards=sensorEl('sensorCards')
   cards.replaceChildren()
@@ -322,11 +324,28 @@ function renderStreams(sensors){
   }
 }
 
+let routerMode='setup'
+const stages={
+  setup:'No compatible hub is linked. Start with identifying the router integration and prerequisites.',
+  offline:'A linked hub is unavailable. Start with connectivity, HTTPS certificate and token checks.',
+  monitoring:'Monitoring works but control policies are missing. Explain how to verify support and distinguish telemetry from access controls.',
+  controls:'Policies are available. Explain how to verify client identity and restore the same policy without testing on live devices.'
+}
+sensorEl('openGemini').onclick=async()=>{
+  const prompt='Explain in Egyptian Arabic, step by step, how to connect my own router to Haven through Home Assistant. '+stages[routerMode]+
+    ' Haven Settings → Router connection accepts a private Home Assistant IPv4 address and token over verified HTTPS on port 8123. Only dedicated switch.haven_block_DEVICE and switch.haven_isolate_DEVICE router policies work. ON restricts and OFF restores. Never request credentials or suggest disconnecting clients. Ask for model only if needed. Explain what to do if unsupported.'
+  const out=sensorEl('guideAnswer')
+  try{
+    await navigator.clipboard.writeText(prompt)
+    out.textContent='Prompt copied. Paste it in Gemini and press Send.'
+  }catch{out.textContent=prompt}
+  window.open('https://gemini.google.com/app','_blank','noopener,noreferrer')
+}
 sensorEl('routerGuide').onclick=async()=>{
   const btn=sensorEl('routerGuide'),out=sensorEl('guideAnswer')
   btn.disabled=true
   out.textContent='Preparing setup instructions…'
-  try{out.textContent=(await api('router/guide',{})).text}
+  try{out.textContent=(await api('router/guide?stage='+routerMode,{})).text}
   catch(err){out.textContent=err.message}
   finally{btn.disabled=false}
 }

@@ -25,6 +25,8 @@ def router_info(path=Path("/nearby/router.json")):
             return None
         data=json.loads(path.read_text(encoding="utf-8-sig"))
         info={"connected":data["connected"] is True,"model":str(data["model"])[:96]}
+        info["ap"]=str(data.get("ap",""))[:96]
+        info["medium"]=data.get("medium") if data.get("medium") in ("Wi-Fi","Ethernet") else ""
         return info
     except (OSError,TypeError,KeyError,ValueError):
         return None

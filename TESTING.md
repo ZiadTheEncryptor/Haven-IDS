@@ -125,3 +125,5 @@ Router tests use mocked Home Assistant calls and verify exact switch selection, 
 Router setup regression covers admin and operator visibility, viewer exclusion and policy filtering. With disposable storage and a mocked hub, verify encrypted persistence, cross-workspace isolation, forget and zero control calls during setup.
 
 Router inventory tests distinguish trackers from dedicated policies. Chromium checks the setup guide for admin and operators. Never save live gateway policies during verification.
+
+Router setup tests check four guidance stages, the Gemini prompt with a mock, operator and admin buttons, and removal of setup footnotes. Check Windows discovery with an unavailable access point model as well as valid and truncated cached WPS metadata.

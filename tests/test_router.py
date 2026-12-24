@@ -42,3 +42,14 @@ class RouterTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(devices),1)
         from app.services import router_guide
         self.assertIn("Check and save",router_guide(None))
+
+    def test_guide_stages(self):
+        from app.services import router_guide
+        for stage in ("setup","offline","monitoring","controls"):
+            self.assertIn("Check and save",router_guide(None,stage))
+        with patch("app.services.httpx.post") as send:
+            send.return_value.json.return_value={"choices":[{"message":{"content":"Help"}}]}
+            self.assertIn("Help",router_guide("fixture","monitoring"))
+            prompt=send.call_args.kwargs["json"]["messages"][0]["content"]
+            self.assertIn("Monitoring works",prompt)
+            self.assertIn("Egyptian Arabic",prompt)

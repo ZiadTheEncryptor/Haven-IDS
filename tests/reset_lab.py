@@ -21,6 +21,8 @@ with sync_playwright() as pw:
         else:
             p.click("#routerSettings summary")
             expect(p.locator("#routerHost")).to_be_visible()
+            expect(p.locator("#openGemini")).to_be_visible()
+            expect(p.locator("#routerSettings small")).to_have_count(0)
             p.click("#routerGuide")
             expect(p.locator("#guideAnswer")).to_contain_text("Check and save")
             expect(p.locator("#routerState")).to_contain_text("No supported connection")

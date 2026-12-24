@@ -484,8 +484,8 @@ def router_sources(space):
 
 
 @app.post("/api/router/guide")
-def router_guide(role=Depends(editable_space)):
-    return {"text":services.router_guide(channels.key(role.partition(":")[0]))}
+def router_guide(stage:Literal["setup","monitoring","offline","controls"]="setup",role=Depends(editable_space)):
+    return {"text":services.router_guide(channels.key(role.partition(":")[0]),stage)}
 
 
 @app.get("/api/router")

@@ -118,21 +118,26 @@ def response_guide(row):
         "\nReal network changes require a separate verified router policy on Home. Block readings only stops collection.")
 
 
-def router_guide(key):
+def router_guide(key,stage="setup"):
+    focus={"setup":"No linked hub. Start with router compatibility and a supported Home Assistant integration.",
+           "monitoring":"Monitoring works. Explain missing policy controls and how to verify router support.",
+           "offline":"Saved hub offline. Check connectivity, HTTPS certificate and token permissions.",
+           "controls":"Policies available. Review the client mapping and restoration procedure without triggering a live action."}[stage]
     steps=(
         "1. Open Home → Nearby on Wi-Fi. Choose Scan again on the network running Haven. Some routers do not advertise a model."
         "\n2. In Home Assistant → Settings → Devices & services, authorize a supported router integration. A tracker shows presence only."
         "\n3. In Haven → Settings → Router connection, enter the trusted Home Assistant IPv4 and its access token. HTTPS on port 8123 must validate. Choose Check and save."
         "\n4. On Home, select a discovered device to link readings. For network controls, the hub must already expose dedicated switch.haven_block_DEVICE or switch.haven_isolate_DEVICE policies. ON restricts, OFF restores. Never use a power switch."
         "\n5. Check the exact client before confirming. Never target your gateway or management device. Restore network access reverses that policy. If no policy exists, monitoring is still available.")
+    steps=focus+"\n\n"+steps
     if key:
         try:
             r=httpx.post("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
                 headers={"Authorization":"Bearer "+key},timeout=15,
                 json={"model":"gemini-3.1-flash-lite","messages":[{"role":"user","content":
-                    "Give two short plain English troubleshooting tips for the following setup. Never request secrets, commands or links. Do not assume router support. "+steps}]})
+                    "In Egyptian Arabic, give a concise numbered walkthrough tailored to this stage. Include the exact English button names, a check after each step and a safe fallback if unsupported. Never request secrets, commands or links. Do not assume router support. No network changes. "+steps}]})
             r.raise_for_status()
-            return steps+"\n\nGemini · "+r.json()["choices"][0]["message"]["content"][:750]
+            return "Gemini · "+r.json()["choices"][0]["message"]["content"][:2200]
         except Exception:
             logging.warning("Router guide provider unavailable")
     return steps+"\n\nLocal guide · Gemini is off, busy or unavailable."
