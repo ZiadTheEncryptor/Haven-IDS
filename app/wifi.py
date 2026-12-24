@@ -25,15 +25,6 @@ def router_info(path=Path("/nearby/router.json")):
             return None
         data=json.loads(path.read_text(encoding="utf-8-sig"))
         info={"connected":data["connected"] is True,"model":str(data["model"])[:96]}
-        try:
-            profile=json.loads(path.with_name("router-profile.json").read_text(encoding="utf-8-sig"))
-            host=ipaddress.IPv4Address(profile["gateway"])
-            if (profile["model"]=="DG8045" and info["connected"] and
-                    data.get("gateways")==[str(host)] and any(host in net for net in NETWORKS)
-                    and (not info["model"] or "DG8045" in info["model"].upper())):
-                info["manualGateway"]=str(host)
-        except (OSError,ValueError,TypeError,KeyError):
-            pass
         return info
     except (OSError,TypeError,KeyError,ValueError):
         return None
@@ -44,6 +35,18 @@ def network_control(c):
         return None
     match=re.fullmatch(r"switch[.]haven_(block|isolate)_([a-z0-9][a-z0-9_]*)",c.target)
     return match[1] if match else None
+
+
+def inventory(c,items):
+    controls=[]
+    devices=[]
+    for item in items:
+        kind=network_control(c.model_copy(update={"target":item["id"]}))
+        if kind:
+            controls.append(dict(item,control=kind))
+        elif not item["id"].startswith("switch.haven_"):
+            devices.append(item)
+    return controls,devices
 
 
 async def policy_switches(c):
@@ -232,7 +235,7 @@ async def choices(c):
     c.checked(True)
     try:
         rows=await asyncio.wait_for(fetch(c,True),12)
-        return [{"id":r["entity_id"],"name":str(r.get("attributes",{}).get("friendly_name",""))[:100]}
+        return [{"id":r["entity_id"],"present":r.get("state")=="home" if r["entity_id"].startswith("device_tracker.") else None,"name":str(r.get("attributes",{}).get("friendly_name",""))[:100]}
                 for r in rows if entity(r["entity_id"])][:2000]
     except Exception:
         raise HTTPException(422,"Could not load devices. Check IP, TLS and Home Assistant token.")

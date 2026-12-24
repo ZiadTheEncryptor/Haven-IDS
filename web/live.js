@@ -40,10 +40,16 @@ async function refreshRouter(force=false){
     sensorEl('routerForget').hidden=!result.saved
     sensorEl('routerSave').textContent=result.saved?'Check and replace':'Check and save'
     const n=result.controls.length
-    const message=n?'Connected · '+n+' router policies available':result.saved?
+    const trackers=result.devices.filter(x=>x.present===true)
+    const presence=sensorEl('presenceSummary')
+    presence.hidden=!trackers.length
+    presence.textContent='Reported home by your hub · '+trackers.map(x=>x.name||x.id).join(' · ')
+    const message=n?'Connected · '+n+' router policies available':result.connected?
+      'Monitoring connected · no network control policies available.':result.saved?
       'Saved hub unavailable or no compatible policies. Check the connection.':
       'No supported connection found. Open Settings → Router connection.'
     sensorEl('routerState').textContent=sensorEl('routerSummary').textContent=message
+    await refreshHubs(state,result.devices)
     cards.replaceChildren()
     for(const item of result.controls){
       if(state.sensors.some(s=>s.entity===item.id&&s.id===item.hub))continue
@@ -91,18 +97,8 @@ sensorEl('routerSetup').onsubmit=e=>{e.preventDefault();saveRouter(false)}
 sensorEl('routerForget').onclick=()=>saveRouter(true)
 function renderSensors(s){
   refreshRouter()
-  const gateway=s.router?.manualGateway
-  sensorEl('gatewayGuide').hidden=!gateway
-  if(gateway){
-    const base='https://'+gateway+'/html/advance.html#'
-    sensorEl('gatewayDevices').href=base+'landevices'
-    sensorEl('gatewayAccess').href=base+'wlan_access'
-  }else{
-    for(const id of ['gatewayDevices','gatewayAccess'])sensorEl(id).removeAttribute('href')
-  }
-  sensorEl('routerInfo').textContent=gateway?'DG8045 · Saved profile':!s.router?'Waiting for Windows discovery':
+  sensorEl('routerInfo').textContent=!s.router?'Waiting for Windows discovery':
     !s.router.connected?'No Wi-Fi gateway detected':s.router.model||'Gateway detected · model not advertised'
-
   sensorEl('physical').hidden=s.role==='viewer'
   const cards=sensorEl('sensorCards')
   cards.replaceChildren()
@@ -166,14 +162,17 @@ function clearEntities(){
   sensorEl('entities').replaceChildren(new Option('Choose an entity',''))
 }
 let nearbySnapshot=''
-let hubRefresh=0
-async function refreshHubs(s){
+async function refreshHubs(s,devices){
   const linked=s.sensors.some(x=>x.enabled&&x.transport==='Wi-Fi · Home Assistant')
   const row=sensorEl('savedHub'),select=sensorEl('savedEntities')
-  if(!linked){row.hidden=true;hubRefresh=0;select.replaceChildren();return}
-  if(Date.now()<hubRefresh)return
-  hubRefresh=Date.now()+60000
-  const items=await api('wifi/saved')
+  if(!linked&&!devices.length){row.hidden=true;select.replaceChildren();return}
+  const items=[...devices]
+  if(linked){
+    const known=new Set(devices.map(x=>x.hub+'/'+x.id))
+    for(const x of await api('wifi/saved')){
+      if(!known.has(x.hub+'/'+x.id)&&!x.id.startsWith('switch.haven_'))items.push(x)
+    }
+  }
   if(state.name!==s.name)return
   const selected=select.value
   select.replaceChildren(...items.map(x=>new Option((x.name||x.id)+' ('+x.id+')',x.hub+'/'+x.id)))
@@ -190,7 +189,7 @@ async function scanNearby(automatic=false){
   const button=sensorEl('scan')
   button.disabled=true
   button.textContent='Scanning…'
-  hubRefresh=0
+  routerCheck=0
   try{
     await api('wifi/scan',{})
     await new Promise(resolve=>setTimeout(resolve,8000))
@@ -202,7 +201,6 @@ async function scanNearby(automatic=false){
 sensorEl('scan').onclick=scanNearby
 sensorEl('cancelPair').onclick=()=>{wifiMode();sensorEl('wifiPanel').hidden=true}
 function updateNearby(s){
-  refreshHubs(s)
   const snapshot=JSON.stringify(s.nearby)
   if(snapshot===nearbySnapshot)return
   nearbySnapshot=snapshot
@@ -322,4 +320,13 @@ function renderStreams(sensors){
     }
     target.append(card)
   }
+}
+
+sensorEl('routerGuide').onclick=async()=>{
+  const btn=sensorEl('routerGuide'),out=sensorEl('guideAnswer')
+  btn.disabled=true
+  out.textContent='Preparing setup instructions…'
+  try{out.textContent=(await api('router/guide',{})).text}
+  catch(err){out.textContent=err.message}
+  finally{btn.disabled=false}
 }

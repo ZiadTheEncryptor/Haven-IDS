@@ -34,15 +34,11 @@ class RouterTests(unittest.IsolatedAsyncioTestCase):
             c.tls=False
             self.assertEqual(await wifi.policy_switches(c),[])
 
-    def test_gateway_profile(self):
-        import json, tempfile
-        from pathlib import Path
-        with tempfile.TemporaryDirectory() as folder:
-            path=Path(folder)/"router.json"
-            profile=path.with_name("router-profile.json")
-            host="192.168.22.1"
-            path.write_text(json.dumps(dict(connected=True,model="",gateways=[host])))
-            self.assertNotIn("manualGateway",wifi.router_info(path))
-            for candidate in (host,"192.168.23.1","invalid","8.8.8.8"):
-                profile.write_text(json.dumps(dict(model="DG8045",gateway=candidate)))
-                self.assertEqual(wifi.router_info(path).get("manualGateway"),host if candidate==host else None)
+    def test_router_inventory(self):
+        c=wifi.Config(mode="Home Assistant",host="192.168.1.20",tls=True)
+        controls,devices=wifi.inventory(c,[{"id":"device_tracker.light","present":True},{"id":"switch.haven_isolate_light"}])
+        self.assertEqual(controls[0]["control"],"isolate")
+        self.assertTrue(devices[0]["present"])
+        self.assertEqual(len(devices),1)
+        from app.services import router_guide
+        self.assertIn("Check and save",router_guide(None))

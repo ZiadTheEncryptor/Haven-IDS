@@ -21,6 +21,8 @@ with sync_playwright() as pw:
         else:
             p.click("#routerSettings summary")
             expect(p.locator("#routerHost")).to_be_visible()
+            p.click("#routerGuide")
+            expect(p.locator("#guideAnswer")).to_contain_text("Check and save")
             expect(p.locator("#routerState")).to_contain_text("No supported connection")
             assert p.evaluate("async()=>!(await api('router')).saved")
         p.click("#closeSettings")

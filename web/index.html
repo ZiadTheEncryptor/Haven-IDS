@@ -110,13 +110,16 @@
 <p id="settingsStatus" role="status"></p>
 <details id="routerSettings" hidden>
 <summary>Router connection</summary>
+<p id="routerInfo"></p>
+<button type="button" id="routerGuide">Gemini · Step-by-step setup</button>
+<p id="guideAnswer" role="status"></p>
 <p id="routerState" role="status">Checking this workspace…</p>
 <p>Haven automatically uses authorized HTTPS Home Assistant connections. To connect once, use the hub address and access token. This is not a router password.</p>
 <form id="routerSetup">
 <label>Home Assistant IPv4 address<input required id="routerHost" list="routerHosts" placeholder="192.168.1.20" autocomplete="off"></label>
 <datalist id="routerHosts"></datalist>
 <label>Home Assistant access token<input required type="password" autocomplete="off" id="routerToken" maxlength="2048"></label>
-<small>HTTPS on port 8123. Link only trusted hubs with dedicated switch.haven_block_DEVICE or switch.haven_isolate_DEVICE policies. Connecting never changes network access.</small>
+<small>HTTPS on port 8123. Monitoring also works without controls. For network actions use dedicated switch.haven_block_DEVICE or switch.haven_isolate_DEVICE policies. Connecting never changes network access.</small>
 <p role="alert"></p>
 <button class="primary" id="routerSave">Check and save</button>
 <button type="button" id="routerForget" hidden>Forget saved hub</button>
@@ -197,19 +200,8 @@
 
 <p>Connect a device on your home Wi-Fi. Haven reads measurements while the service is running.</p>
 
-<section><h3>Wi-Fi router</h3><span id="routerInfo" role="status"></span></section>
-<article id="gatewayGuide" hidden>
-<h3>Huawei DG8045 · Manual controls</h3>
-<p>Check that you are on your own Wi-Fi before opening the router. Confirm the device MAC in LAN Devices. Sign in on the router only.</p>
-<section><a id="gatewayDevices" target="_blank" rel="noopener noreferrer">LAN Devices ↗</a>
-<a id="gatewayAccess" target="_blank" rel="noopener noreferrer">Block / Restore in router ↗</a></section>
-<p>Under WLAN Access Rules, use the deny list for a single Wi-Fi client. To restore access remove only its entry. If the router uses another policy, stop before changing modes. Never select “Only allow” to block a client.</p>
-<p>Per-device LAN isolation unavailable in this connection. Opening a link changes nothing.</p>
-</article>
 <p id="routerSummary"></p><div class="grid" id="policyCards"></div>
-<details><summary>Network controls</summary>
-<p>Detection checks the Wi-Fi network of the Windows computer running Haven. Router access requires an authorized Home Assistant connection over HTTPS. Use Settings → Router connection with a dedicated switch named switch.haven_block_DEVICE or switch.haven_isolate_DEVICE, configured so ON restricts that client and OFF restores access. Never rename a power switch for this purpose.</p>
-<p>Block readings only stops monitoring. Network actions depend on the policy configured on your router.</p></details>
+<p id="presenceSummary" hidden></p>
 <dialog id="networkDialog" aria-labelledby="networkTitle">
 <form id="networkForm">
 <h2 id="networkTitle">Network access</h2><p id="networkTarget"></p>

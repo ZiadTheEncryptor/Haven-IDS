@@ -449,9 +449,10 @@ async def link_saved(uid:str,target:str,role=Depends(editable_space)):
     bridge=app.state.wifi
     with space.db() as db:
         row=db.execute("select config from wifi where id=? and enabled=1",(uid,)).fetchone()
-    if not row:
+    cfg=router_sources(space).get(uid) if uid.startswith("saved-") else (
+        wifi.Config.model_validate_json(bridge.cipher.decrypt(row[0])) if row else None)
+    if not cfg:
         raise HTTPException(404,"Hub unavailable")
-    cfg=wifi.Config.model_validate_json(bridge.cipher.decrypt(row[0]))
     for item in await wifi.choices(cfg):
         if item["id"]==target:
             cfg.target=target
@@ -482,23 +483,33 @@ def router_sources(space):
     return dict(hubs.values())
 
 
+@app.post("/api/router/guide")
+def router_guide(role=Depends(editable_space)):
+    return {"text":services.router_guide(channels.key(role.partition(":")[0]))}
+
+
 @app.get("/api/router")
 async def router_status(role=Depends(editable_space)):
     hubs=router_sources(workspace(role))
     controls=[]
+    devices=[]
+    connected=0
     for uid,cfg in list(hubs.items())[:4]:
         try:
-            controls.extend(dict(item,hub=uid) for item in await wifi.policy_switches(cfg))
+            policies,items=wifi.inventory(cfg,await wifi.choices(cfg))
+            connected+=1
+            controls.extend(dict(item,hub=uid) for item in policies)
+            devices.extend(dict(item,hub=uid) for item in items)
         except HTTPException:
             continue
-    return {"saved":any(k.startswith("saved-") for k in hubs),"controls":controls}
+    return {"saved":any(k.startswith("saved-") for k in hubs),"controls":controls,"devices":devices,"connected":connected}
 
 
 @app.post("/api/router")
 async def connect_router(data:wifi.Config,role=Depends(editable_space)):
-    controls=await wifi.policy_switches(data)
-    if not controls:
-        raise HTTPException(422,"No compatible policy switches. Check HTTPS and the Home Assistant switch names.")
+    if not data.tls or data.mode!="Home Assistant":
+        raise HTTPException(422,"Use HTTPS Home Assistant.")
+    controls,_=wifi.inventory(data,await wifi.choices(data))
     raw=data.model_dump()
     raw["secret"]=data.secret.get_secret_value()
     blob=app.state.wifi.cipher.encrypt(json.dumps(raw).encode())
@@ -800,6 +811,8 @@ def explain(aid:int, role=Depends(lab_reader)):
         owner=role.partition(":")[0]
         key=channels.key(owner)
         text = services.explain(row,external=bool(key) or (role=="admin" and not channels.state(owner)["available"]),gemini=key)
+        if role!="viewer":
+            text+=services.response_guide(row)
         db.execute("insert into explanations values(?,?,?,?)",(aid,role.partition(":")[0],time.time(),text))
         return {"text":text}
 

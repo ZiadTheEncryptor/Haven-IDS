@@ -298,3 +298,5 @@ footer{font-size:13px}
 #alertPages:empty,#responsePages:empty{margin:0}
 #login #authError:empty,#recovery #resetError:empty{display:none}
 @media(max-width:600px){#physical .grid,.grid:not(#kpis){grid-template-columns:minmax(0,1fr)}#actions .row b,.row b{min-width:0}}
+
+#guideAnswer,#answer{white-space:pre-line;line-height:1.65;overflow-wrap:anywhere}

@@ -124,4 +124,4 @@ Router tests use mocked Home Assistant calls and verify exact switch selection, 
 
 Router setup regression covers admin and operator visibility, viewer exclusion and policy filtering. With disposable storage and a mocked hub, verify encrypted persistence, cross-workspace isolation, forget and zero control calls during setup.
 
-DG8045 guide tests cover missing, matching, mismatched and invalid local profiles. Never save live gateway policies during verification.
+Router inventory tests distinguish trackers from dedicated policies. Chromium checks the setup guide for admin and operators. Never save live gateway policies during verification.

@@ -38,7 +38,7 @@ def explain(row, external=True, gemini=None):
         try:
             r = httpx.post(url,headers={"Authorization":"Bearer "+key},
                            json={"model":model,"messages":[{"role":"user",
-                           "content":"Explain this simulated IDS alert in two plain sentences. No commands. "
+                           "content":"Explain this lab alert in plain English. Cover impact, one benign cause to check, evidence to verify, and when to contain. No commands, links or claims of compromise. "
                            +title+" "+row["severity"]+" "+reasons[title]}]}, timeout=15)
             r.raise_for_status()
             return ("Gemini · " if gemini else "AI · ")+r.json()["choices"][0]["message"]["content"][:1400]
@@ -104,3 +104,35 @@ def report(state, evaluation):
         line(f"{ts}   #{a['id']}   {a['device']}   {a['severity']}   {a['title']}    {a['technique']}")
     c.save()
     return buf.getvalue()
+
+
+def response_guide(row):
+    result=json.loads(row["result"])
+    signals=[label for label,k in (("signature","rule"),("rate deviation","behavior"),("model agreement","ML")) if result.get(k)]
+    advice="Isolate if the device itself may be compromised." if row["severity"]=="High" else "Verify the activity before restricting traffic."
+    return (f"\n\nWhy {row['severity']} · "+", ".join(signals)+". "+advice+
+        "\n1. Check the time, source and usual rate against expected activity."
+        "\n2. For a suspicious source, choose Block simulated source. Normal lab samples continue."
+        "\n3. For full lab containment, choose Isolate. This stops lab samples only."
+        "\n4. Review Response log. After verification, use Home → Device inventory → Restore device."
+        "\nReal network changes require a separate verified router policy on Home. Block readings only stops collection.")
+
+
+def router_guide(key):
+    steps=(
+        "1. Open Home → Nearby on Wi-Fi. Choose Scan again on the network running Haven. Some routers do not advertise a model."
+        "\n2. In Home Assistant → Settings → Devices & services, authorize a supported router integration. A tracker shows presence only."
+        "\n3. In Haven → Settings → Router connection, enter the trusted Home Assistant IPv4 and its access token. HTTPS on port 8123 must validate. Choose Check and save."
+        "\n4. On Home, select a discovered device to link readings. For network controls, the hub must already expose dedicated switch.haven_block_DEVICE or switch.haven_isolate_DEVICE policies. ON restricts, OFF restores. Never use a power switch."
+        "\n5. Check the exact client before confirming. Never target your gateway or management device. Restore network access reverses that policy. If no policy exists, monitoring is still available.")
+    if key:
+        try:
+            r=httpx.post("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+                headers={"Authorization":"Bearer "+key},timeout=15,
+                json={"model":"gemini-3.1-flash-lite","messages":[{"role":"user","content":
+                    "Give two short plain English troubleshooting tips for the following setup. Never request secrets, commands or links. Do not assume router support. "+steps}]})
+            r.raise_for_status()
+            return steps+"\n\nGemini · "+r.json()["choices"][0]["message"]["content"][:750]
+        except Exception:
+            logging.warning("Router guide provider unavailable")
+    return steps+"\n\nLocal guide · Gemini is off, busy or unavailable."
