@@ -19,6 +19,41 @@ from pydantic import BaseModel, Field, SecretStr
 from . import live
 
 
+def router_info(path=Path("/nearby/router.json")):
+    try:
+        if time.time()-path.stat().st_mtime>100:
+            return None
+        data=json.loads(path.read_text(encoding="utf-8-sig"))
+        return {"connected":data["connected"] is True,"model":str(data["model"])[:96]}
+    except (OSError,TypeError,KeyError,ValueError):
+        return None
+
+
+def network_control(c):
+    if c.mode!="Home Assistant" or not c.tls:
+        return None
+    match=re.fullmatch(r"switch[.]haven_(block|isolate)_([a-z0-9][a-z0-9_]*)",c.target)
+    return match[1] if match else None
+
+
+async def set_network_control(c, enabled):
+    if not network_control(c):
+        raise HTTPException(403,"Use a dedicated HTTPS Home Assistant router switch.")
+    c.checked()
+    action="turn_on" if enabled else "turn_off"
+    try:
+        async with httpx.AsyncClient(trust_env=False,timeout=6) as client:
+            response=await client.post(f"https://{c.host}:8123/api/services/switch/{action}",
+                headers={"Authorization":"Bearer "+c.secret.get_secret_value()},json={"entity_id":c.target})
+            response.raise_for_status()
+        result=await asyncio.wait_for(fetch(c),8)
+        if result["entity_id"]==c.target and result["state"]==("on" if enabled else "off"):
+            return {"enabled":enabled}
+    except (httpx.HTTPError,TimeoutError,ValueError,TypeError,KeyError):
+        pass
+    raise HTTPException(502,"Switch state unconfirmed. Check Home Assistant before retrying.")
+
+
 def nearby(path=Path("/nearby/devices.json")):
     try:
         if time.time()-path.stat().st_mtime>90:

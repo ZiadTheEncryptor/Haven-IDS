@@ -465,6 +465,40 @@ async def link_wifi(data:wifi.Config,role=Depends(editable_space)):
     return app.state.wifi.add(workspace(role),data)
 
 
+class RouterCommand(CurrentPassword):
+    enabled: bool
+
+
+@app.post("/api/router/{uid}")
+async def router_command(uid:str,data:RouterCommand,role=Depends(editable_space)):
+    owner=role.partition(":")[0]
+    recovery.limit(store,"confirm:"+owner,10)
+    confirm_password(owner,data.password.get_secret_value())
+    with workspace(role).db() as db:
+        row=db.execute("select config from wifi where id=? and enabled=1",(uid,)).fetchone()
+    if not row:
+        raise HTTPException(404,"Router control unavailable")
+    cfg=wifi.Config.model_validate_json(app.state.wifi.cipher.decrypt(row[0]))
+    return await wifi.set_network_control(cfg,data.enabled)
+
+
+def connected_sensors(space,role):
+    rows=live.sensors(space,app.state.wifi.status,app.state.wifi.assess)
+    if role!="viewer":
+        with space.db() as db:
+            links=dict(db.execute("select id,config from wifi where enabled=1"))
+        for item in rows:
+            if item["id"] in links:
+                try:
+                    cfg=wifi.Config.model_validate_json(app.state.wifi.cipher.decrypt(links[item["id"]]))
+                    kind=wifi.network_control(cfg)
+                    if kind:
+                        item.update(control=kind,entity=cfg.target)
+                except (ValueError,wifi.InvalidToken):
+                    continue
+    return rows
+
+
 @app.post("/api/wifi/{uid}/{action}")
 async def toggle_wifi(uid:str,action:Literal["pause","resume"],role=Depends(editable_space)):
     space=workspace(role)
@@ -623,14 +657,14 @@ def state(q: str=Query("",max_length=100), level: str="", before: int=0, page: i
         return dict(name=account,role="user",spaceId=space_id,spaces=custom,personal=True,
                     accountEmail=email[0] if email else None,emailVerified=active,
                     channels=channels.state(account),securityEmail=alerts_enabled,mailReady=configured,
-                    kinds={},cases=[],devices=[],sensors=live.sensors(space,app.state.wifi.status,app.state.wifi.assess),
+                    kinds={},cases=[],devices=[],sensors=connected_sensors(space,role),router=wifi.router_info() if role!="viewer" else None,
                     nearby=wifi.nearby(),connected=None)
     devices=space.policy()
     with space.db() as db:
         identity=db.execute("select username from docker_identity").fetchone()
     choices=CASES | PERSONAL_CASES if space.private else CASES
     cases=[case for case,(device,_) in choices.items() if device in devices]
-    return dict(**space.snapshot(q,level,before,page,response_page,since,until,danger,action,oldest,response_query),role=security.role(account),name=account,spaceId=space_id,spaces=custom,personal=space.private,accountEmail=email[0] if email else None,emailVerified=active,channels=channels.state(account),securityEmail=alerts_enabled,mailReady=configured,cases=cases,dockerId=identity[0] if identity else None,kinds={k:v[0] for k,v in DEVICES.items()},capture=fleet.view(space),sensors=live.sensors(space,app.state.wifi.status,app.state.wifi.assess),
+    return dict(**space.snapshot(q,level,before,page,response_page,since,until,danger,action,oldest,response_query),role=security.role(account),name=account,spaceId=space_id,spaces=custom,personal=space.private,accountEmail=email[0] if email else None,emailVerified=active,channels=channels.state(account),securityEmail=alerts_enabled,mailReady=configured,cases=cases,dockerId=identity[0] if identity else None,kinds={k:v[0] for k,v in DEVICES.items()},capture=fleet.view(space),sensors=connected_sensors(space,role),router=wifi.router_info() if role!="viewer" else None,
                 nearby=wifi.nearby() if role!="viewer" else [],
                 connected=app.state.client.is_connected() if not space.private else None)
 

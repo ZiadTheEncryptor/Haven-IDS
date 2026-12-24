@@ -198,6 +198,14 @@ Start Docker device activates one instance of each supported type per account. N
 
 ## Nearby Wi-Fi
 
+#### Wi-Fi router and real access controls
+
+On Windows the helper checks the local Wi-Fi gateway every minute. It displays a reported manufacturer and model only when Windows discovers a UPnP Internet Gateway whose presentation URL host matches a Wi-Fi gateway IP. The result expires after 100 seconds. This describes the Haven host network. Detection neither grants control nor requires opening router management to the internet.
+
+To use a compatible router, first authorize its integration in Home Assistant. Configure a dedicated, reversible policy for one client, exposed as **switch.haven_block_DEVICE** or **switch.haven_isolate_DEVICE**. Replace DEVICE with a unique lowercase identifier. ON must apply the restriction and OFF must restore access. Invert allow-access switches with a Home Assistant template if needed. Internet denial alone does not isolate a client from the LAN. Never use a power switch, the gateway or your management client. Keep independent recovery access.
+
+Link this policy entity under Live IoT devices using a trusted Home Assistant HTTPS endpoint on port 8123 with a certificate valid for its IP. Use a narrowly authorized account. Haven checks the entity name, not the underlying firewall mapping. Review the target and confirm with your Haven password. A successful response verifies the Home Assistant switch state only. Verify connectivity independently. Restore the policy before removing or pausing the link. Block readings does not change router policy.
+
 Run discovery/enable.ps1 once on Windows to compile the included helper and start it at sign-in. At sign-in and on Scan again, a local Windows helper browses Shelly, Home Assistant and MQTT services through DNS-SD on wireless interfaces. It also listens for announcements. The API reads the results through a read-only mount and writes a signal in a separate requests mount. Results expire after five minutes. Matching advertisements are hints, not proof of identity. Check the endpoint before sharing any device credentials. Unannounced, sleeping, isolated or proprietary devices may be absent. The list is shared by local operators on this machine. Connected readings and credentials remain private to the account. No firewall settings are changed.
 
 ## Home Wi-Fi telemetry

@@ -182,6 +182,18 @@
 
 <p>Connect a device on your home Wi-Fi. Haven reads measurements while the service is running.</p>
 
+<section><h3>Wi-Fi router</h3><span id="routerInfo" role="status"></span></section>
+<details><summary>Network controls</summary>
+<p>Detection checks the Wi-Fi network of the Windows computer running Haven. Router access requires an authorized Home Assistant connection over HTTPS. Link a dedicated switch named switch.haven_block_DEVICE or switch.haven_isolate_DEVICE, configured so ON restricts that client and OFF restores access. Never rename a power switch for this purpose.</p>
+<p>Block readings only stops monitoring. Network actions depend on the policy configured on your router.</p></details>
+<dialog id="networkDialog" aria-labelledby="networkTitle">
+<form id="networkForm">
+<h2 id="networkTitle">Network access</h2><p id="networkTarget"></p>
+<p>This can disconnect a real client. Check the Home Assistant mapping first. Do not target your gateway, Haven host or control device.</p>
+<label>Current Haven password<input id="networkPassword" required type="password" autocomplete="current-password"></label>
+<p id="networkMessage" role="status"></p>
+<button type="button" id="networkCancel">Cancel</button><button id="networkApply" type="submit">Confirm</button>
+</form></dialog>
 <div id="discovery"><section><h3>Nearby on Wi-Fi</h3><button id="scan">Scan again</button></section><p id="nearStatus" role="status">Waiting for device announcements…</p><section id="nearList"></section></div>
 
 <section hidden id="savedHub"><select id="savedEntities" aria-label="Devices from your linked hubs"></select><button id="linkSaved">Link selected device</button></section>

@@ -64,12 +64,44 @@ class HavenNearby {
         File.WriteAllText(file+".tmp",json.Serialize(entries));
         if(File.Exists(file))File.Replace(file+".tmp",file,null);else File.Move(file+".tmp",file);
     }
+    // Use the Windows Internet Gateway discovery service. Never request credentials.
+    static void RouterLoop(){
+        while(true){
+            try{
+                var gateways=new HashSet<string>();
+                foreach(var nic in NetworkInterface.GetAllNetworkInterfaces()){
+                    if(nic.OperationalStatus!=OperationalStatus.Up ||
+                       nic.NetworkInterfaceType!=NetworkInterfaceType.Wireless80211)continue;
+                    foreach(var gateway in nic.GetIPProperties().GatewayAddresses)
+                        if(gateway.Address.AddressFamily==AddressFamily.InterNetwork)
+                            gateways.Add(gateway.Address.ToString());
+                }
+                string model="";
+                if(gateways.Count>0){
+                    dynamic finder=Activator.CreateInstance(Type.GetTypeFromProgID("UPnP.UPnPDeviceFinder"));
+                    foreach(dynamic item in finder.FindByType("urn:schemas-upnp-org:device:InternetGatewayDevice:1",0)){
+                        Uri page;
+                        if(!Uri.TryCreate((string)item.PresentationURL,UriKind.Absolute,out page) ||
+                           !gateways.Contains(page.Host))continue;
+                        model=String.Join(" ",new string[]{item.ManufacturerName,item.ModelName,item.ModelNumber}).Trim();
+                        if(model.Length>0)break;
+                    }
+                }
+                string path=Path.Combine(root,"router.json");
+                string data=new JavaScriptSerializer().Serialize(new {connected=gateways.Count>0,model=model});
+                File.WriteAllText(path+".tmp",data);
+                if(File.Exists(path))File.Replace(path+".tmp",path,null);else File.Move(path+".tmp",path);
+            }catch(Exception){ /* Expire old results if the Windows service is unavailable. */ }
+            Thread.Sleep(60000);
+        }
+    }
     static void Main(){
         bool first;
         using(var mutex=new Mutex(true,"Local\\HavenWifiAnnouncements",out first)){
             if(!first)return;
             Directory.CreateDirectory(root);
             Directory.CreateDirectory(Path.Combine(root,"requests"));
+            new Thread(RouterLoop){IsBackground=true}.Start();
             string previous="";
             while(true){
                 try{

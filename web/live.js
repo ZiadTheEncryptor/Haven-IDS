@@ -2,7 +2,35 @@ const units={temperature:'°C',humidity:'%',battery:'%',power:'W',voltage:'V',pr
 Object.assign(units,{energy:'kWh',current:'A',co2:'ppm',pm25:'µg/m³',pm10:'µg/m³',moisture:'%',brightness:'%',speed:'%',motion:'',door:'',leak:'',smoke:'',distance:'m',rssi:'dBm',gas:'ppm'})
 const sensorEl=id=>document.getElementById(id)
 Object.assign(units,{lock:'',camera:'',valve:'',presence:'',cleaning:''})
+function openNetworkControl(sensor,enabled){
+  const dialog=sensorEl('networkDialog'), apply=sensorEl('networkApply')
+  const title=enabled?(sensor.control==='block'?'Block network access':'Isolate device'):'Restore network access'
+  sensorEl('networkTitle').textContent=title
+  sensorEl('networkTarget').textContent=sensor.name+' · '+sensor.entity
+  sensorEl('networkMessage').textContent=''
+  const password=sensorEl('networkPassword')
+  const cancel=sensorEl('networkCancel')
+  cancel.onclick=()=>dialog.close()
+  dialog.onclose=()=>{password.value=''}
+  dialog.oncancel=e=>{if(apply.disabled)e.preventDefault()}
+  sensorEl('networkForm').onsubmit=async e=>{
+    e.preventDefault()
+    if(apply.disabled)return
+    cancel.disabled=apply.disabled=true
+    try{
+      await api('router/'+encodeURIComponent(sensor.id),{enabled,password:password.value})
+      dialog.close()
+      toast('Home Assistant reports the policy switch '+(enabled?'ON':'OFF')+'.')
+      await refresh()
+    }catch(err){sensorEl('networkMessage').textContent=err.message}
+    finally{password.value='';cancel.disabled=apply.disabled=false}
+  }
+  dialog.showModal()
+}
 function renderSensors(s){
+  sensorEl('routerInfo').textContent=!s.router?'Waiting for Windows discovery':
+    !s.router.connected?'No Wi-Fi gateway detected':s.router.model||'Gateway detected · model not advertised'
+
   sensorEl('physical').hidden=s.role==='viewer'
   const cards=sensorEl('sensorCards')
   cards.replaceChildren()
@@ -40,6 +68,11 @@ function renderSensors(s){
         ctx.stroke()
         add('p',key+' · '+low+' – '+high+' '+units[key]+' · '+values.length+' samples')
       }
+    }
+    if(sensor.control){
+      add('p','Router policy · '+sensor.entity)
+      add('button',sensor.control==='block'?'Block network access':'Isolate device').onclick=()=>openNetworkControl(sensor,true)
+      add('button','Restore network access').onclick=()=>openNetworkControl(sensor,false)
     }
     add('button',s.role==='user'?(sensor.enabled?'Block readings':'Restore readings'):(sensor.enabled?'Pause':'Resume')).onclick=async()=>{
       await api('wifi/'+sensor.id+'/'+(sensor.enabled?'pause':'resume'),{})
