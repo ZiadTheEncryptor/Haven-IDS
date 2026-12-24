@@ -52,4 +52,4 @@ class RouterTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Help",router_guide("fixture","monitoring"))
             prompt=send.call_args.kwargs["json"]["messages"][0]["content"]
             self.assertIn("Monitoring works",prompt)
-            self.assertIn("Egyptian Arabic",prompt)
+            self.assertTrue(prompt.startswith("In English,"))

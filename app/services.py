@@ -135,7 +135,7 @@ def router_guide(key,stage="setup"):
             r=httpx.post("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
                 headers={"Authorization":"Bearer "+key},timeout=15,
                 json={"model":"gemini-3.1-flash-lite","messages":[{"role":"user","content":
-                    "In Egyptian Arabic, give a concise numbered walkthrough tailored to this stage. Include the exact English button names, a check after each step and a safe fallback if unsupported. Never request secrets, commands or links. Do not assume router support. No network changes. "+steps}]})
+                    "In English, give a concise numbered walkthrough tailored to this stage. Include the exact English button names, a check after each step and a safe fallback if unsupported. Never request secrets, commands or links. Do not assume router support. No network changes. "+steps}]})
             r.raise_for_status()
             return "Gemini · "+r.json()["choices"][0]["message"]["content"][:2200]
         except Exception:

@@ -332,7 +332,7 @@ const stages={
   controls:'Policies are available. Explain how to verify client identity and restore the same policy without testing on live devices.'
 }
 sensorEl('openGemini').onclick=async()=>{
-  const prompt='Explain in Egyptian Arabic, step by step, how to connect my own router to Haven through Home Assistant. '+stages[routerMode]+
+  const prompt='Explain in English, step by step, how to connect my own router to Haven through Home Assistant. '+stages[routerMode]+
     ' Haven Settings → Router connection accepts a private Home Assistant IPv4 address and token over verified HTTPS on port 8123. Only dedicated switch.haven_block_DEVICE and switch.haven_isolate_DEVICE router policies work. ON restricts and OFF restores. Never request credentials or suggest disconnecting clients. Ask for model only if needed. Explain what to do if unsupported.'
   const out=sensorEl('guideAnswer')
   try{
