@@ -28,6 +28,8 @@ class Fleet:
         self.store = store
         with store.db() as db:
             for name in workspaces.private_keys(db):
+                if name.partition(":")[0] != "admin":
+                    continue
                 space = workspaces.personal(root, engine, name)
                 with space.db() as personal:
                     for (device,) in personal.execute("select device from virtual"):

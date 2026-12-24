@@ -757,9 +757,24 @@ function render(s){
   if($('main').classList.contains('emptyAccount')){location.reload();return}
   if(s.role!=='viewer')tabHeaders['X-Haven-Space']=s.spaceId
   renderSensors(s)
-  $('personal').hidden=!s.personal||s.role==='viewer'
+  const operator=s.role==='user'
+  const links=$('pages').children
+  links[1].hidden=s.role!=='admin'
+  links[3].hidden=operator
+  links[2].setAttribute('href',operator?'#streams':'#traffic')
+  links[2].lastChild.textContent=operator?'Device traffic':'Traffic & alerts'
+  for(const el of document.querySelectorAll('.workspaceBar a,#evaluate,#devices'))el.hidden=operator
+  $('devices').previousElementSibling.hidden=operator
+  $('personal').hidden=!s.personal||s.role!=='admin'
   $('connection').textContent=s.connected===null?'Personal workspace':s.connected?'MQTT connected':'Broker offline'
   updateNearby(s)
+  if(operator){
+    $('spaceHint').textContent='Wi-Fi devices and readings stay in this workspace.'
+    $('policyControls').hidden=$('simulate').hidden=true
+    renderStreams(s.sensors)
+    showPage()
+    return
+  }
   $('simulate').hidden=s.role==='viewer'||!s.cases.length
   if(JSON.stringify([...$('case').options].map(o=>o.value))!==JSON.stringify(s.cases)){
     $('case').replaceChildren(...s.cases.map(k=>new Option(k,k)))
@@ -793,7 +808,7 @@ function render(s){
     ${s.personal&&s.role!=='viewer'?'<button data-remove="'+d.device+'">Remove device</button>':''}</div>`).join('')||'<p class="empty">No network flows yet</p>'
   $('labDevices').innerHTML=$('devices').innerHTML
   $('labHint').hidden=s.personal
-  $('pages').children[1].hidden=s.role==='viewer'
+
   showPage()
   if(runWatch&&!$('plot').offsetWidth)checkRun(s)
   $('alerts').innerHTML=s.alerts.map(a=>`<div class="row"><span class="${a.severity}">${a.severity}</span>

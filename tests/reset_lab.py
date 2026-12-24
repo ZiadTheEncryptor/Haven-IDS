@@ -20,6 +20,17 @@ with sync_playwright() as pw:
             assert p.evaluate("""async()=> (await fetch('/api/discussion/reset',{
                 method:'POST',headers:{...tabHeaders,'Content-Type':'application/json'},
                 body:JSON.stringify({confirm:'RESET'})})).status""")==403
+        if role == "operator":
+            expect(p.locator('#pages a[href="#lab"]')).to_be_hidden()
+            expect(p.locator("#physical")).to_be_visible()
+            p.evaluate("location.hash='lab'")
+            expect(p.locator('[data-page="lab"]')).to_be_hidden()
+            p.click('#pages a[href="#streams"]')
+            expect(p.locator("#streams")).to_be_visible()
+            for route in ("device?device=camera","docker/unlink","run?case=test","import"):
+                assert p.evaluate("""async route=> (await fetch('/api/'+route,{
+                    method:'POST',headers:{...tabHeaders,'Content-Type':'application/json'},
+                    body:JSON.stringify({csv:'dummy'})})).status""",route)==403
         if role != "admin":
             denied()
             continue
@@ -27,6 +38,8 @@ with sync_playwright() as pw:
         p.evaluate("()=>tabHeaders['X-Haven-Space']='personal'")
         p.evaluate("()=>refresh()")
         denied()
+        expect(p.locator('#pages a[href="#lab"]')).to_be_visible()
+        p.evaluate("()=>api('device?device=camera',{})")
         p.evaluate("()=>delete tabHeaders['X-Haven-Space']")
         p.evaluate("()=>refresh()")
         expect(p.locator("#devices .card")).to_have_count(3,timeout=20000)

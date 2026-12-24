@@ -117,3 +117,5 @@ docker compose up -d --no-deps --no-build --wait api
 ## Discussion lab reset
 
 Run tests/reset_lab.py only in a disposable Compose stack with fresh volumes, synthetic credentials, no production mounts or integrations and the API at https://api:8443. Set DISPOSABLE_RESET_TEST=yes on the test browser container only. This destructive test checks access restrictions, cancellation, isolation, response removal, new event IDs and scenario replay.
+
+Operator checks cover Wi-Fi discovery UI, Device traffic, direct lab navigation and HTTP 403 for simulator mutations. Use a disposable admin for simulation tests. Router access and real hardware are outside the isolated test.

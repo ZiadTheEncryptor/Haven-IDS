@@ -495,8 +495,14 @@ def personal_only(role):
     return workspace(role)
 
 
+def lab_admin(role=Depends(editable_space)):
+    if role.partition(":")[0] != "admin":
+        raise HTTPException(403,"Simulation is available to administrators only.")
+    return role
+
+
 @app.post("/api/docker/link")
-async def link_docker(data:Credentials,role=Depends(editable_space)):
+async def link_docker(data:Credentials,role=Depends(lab_admin)):
     space=personal_only(role)
     name=data.name.strip().lower()
     if not name.isascii() or not name.isalnum() or not data.password.startswith("dckr_pat_"):
@@ -518,14 +524,14 @@ async def link_docker(data:Credentials,role=Depends(editable_space)):
 
 
 @app.post("/api/docker/unlink")
-def unlink_docker(role=Depends(editable_space)):
+def unlink_docker(role=Depends(lab_admin)):
     with personal_only(role).db() as db:
         db.execute("delete from docker_identity")
     return {"linked":None}
 
 
 @app.post("/api/device/remove")
-async def remove_device(device:DeviceKind,role=Depends(editable_space)):
+async def remove_device(device:DeviceKind,role=Depends(lab_admin)):
     space=personal_only(role)
     with space.db() as db:
         db.execute("begin immediate")
@@ -540,7 +546,7 @@ async def remove_device(device:DeviceKind,role=Depends(editable_space)):
 
 
 @app.post("/api/device")
-async def add_device(device:DeviceKind, role=Depends(editable_space)):
+async def add_device(device:DeviceKind, role=Depends(lab_admin)):
     if role=="admin":
         raise HTTPException(409,"Admin devices are managed by Docker")
     space=workspace(role)
@@ -556,7 +562,7 @@ async def add_device(device:DeviceKind, role=Depends(editable_space)):
 
 
 @app.post("/api/device/stop")
-async def stop_device(device:DeviceKind,role=Depends(editable_space)):
+async def stop_device(device:DeviceKind,role=Depends(lab_admin)):
     if role=="admin":
         raise HTTPException(403)
     with workspace(role).db() as db:
@@ -571,7 +577,7 @@ class Upload(BaseModel):
 
 
 @app.post("/api/import")
-def upload(data:Upload, role=Depends(editable_space)):
+def upload(data:Upload, role=Depends(lab_admin)):
     if role=="admin":
         raise HTTPException(409,"Use a personal workspace to import CSV")
     return workspaces.upload(workspace(role),data.csv)
@@ -592,7 +598,7 @@ def security_email(enabled:bool,name=Depends(security.operator)):
 
 
 @app.post("/api/response-policy")
-def response_policy(mode:Literal["manual","blocked","isolated"],role=Depends(editable_space)):
+def response_policy(mode:Literal["manual","blocked","isolated"],role=Depends(lab_admin)):
     workspace(role).set_response_mode(mode)
     return {"mode":mode}
 
@@ -613,6 +619,12 @@ def state(q: str=Query("",max_length=100), level: str="", before: int=0, page: i
         return dict(name=account,role=security.role(account),spaceId="empty",spaces=custom,
                     accountEmail=email[0] if email else None,emailVerified=active,channels=channels.state(account),securityEmail=alerts_enabled,mailReady=configured,kinds={})
     space=workspace(role)
+    if security.role(account)=="user":
+        return dict(name=account,role="user",spaceId=space_id,spaces=custom,personal=True,
+                    accountEmail=email[0] if email else None,emailVerified=active,
+                    channels=channels.state(account),securityEmail=alerts_enabled,mailReady=configured,
+                    kinds={},cases=[],devices=[],sensors=live.sensors(space,app.state.wifi.status,app.state.wifi.assess),
+                    nearby=wifi.nearby(),connected=None)
     devices=space.policy()
     with space.db() as db:
         identity=db.execute("select username from docker_identity").fetchone()
@@ -628,7 +640,7 @@ class LabReset(BaseModel):
 
 
 @app.post("/api/discussion/reset")
-def reset_discussion(data: LabReset, role=Depends(editable_space)):
+def reset_discussion(data: LabReset, role=Depends(lab_admin)):
     if role != "admin":
         raise HTTPException(403,"Select the admin Discussion lab first.")
     store.reset_discussion()
@@ -638,7 +650,7 @@ def reset_discussion(data: LabReset, role=Depends(editable_space)):
 
 
 @app.post("/api/run")
-async def run(case: str, role=Depends(editable_space)):
+async def run(case: str, role=Depends(lab_admin)):
     choices=CASES | PERSONAL_CASES if security.role(role)=="user" else CASES
     if case not in choices:
         raise HTTPException(422,"Unknown scenario")
@@ -655,7 +667,7 @@ async def run(case: str, role=Depends(editable_space)):
 
 
 @app.post("/api/device/restore")
-def restore_device(device: DeviceKind, role=Depends(editable_space)):
+def restore_device(device: DeviceKind, role=Depends(lab_admin)):
     space=workspace(role)
     try:
         space.restore_device(device,role.partition(":")[0])
@@ -666,15 +678,21 @@ def restore_device(device: DeviceKind, role=Depends(editable_space)):
     return {"state":"active"}
 
 
+def lab_reader(role=Depends(selected_space)):
+    if role.partition(":")[0] not in ("admin","viewer"):
+        raise HTTPException(403,"Lab access required")
+    return role
+
+
 @app.get("/api/response/{aid}/history")
-def response_history(aid:int, role=Depends(selected_space)):
+def response_history(aid:int, role=Depends(lab_reader)):
     with workspace(role).db() as db:
         return [dict(row) for row in db.execute(
             "select ts,actor,state from actions where alert=? order by id desc",(aid,))]
 
 
 @app.post("/api/response/{aid}")
-def respond(aid:int, state:Literal["blocked","isolated"], role=Depends(editable_space)):
+def respond(aid:int, state:Literal["blocked","isolated"], role=Depends(lab_admin)):
     space=workspace(role)
     try:
         space.act(aid,state,role.partition(":")[0])
@@ -684,7 +702,7 @@ def respond(aid:int, state:Literal["blocked","isolated"], role=Depends(editable_
 
 
 @app.post("/api/explain/{aid}")
-def explain(aid:int, role=Depends(selected_space)):
+def explain(aid:int, role=Depends(lab_reader)):
     with workspace(role).db() as db:
         row = db.execute("select a.*,e.result,e.flow from alerts a join events e on a.id=e.id where a.id=?",(aid,)).fetchone()
         if not row:
@@ -697,12 +715,12 @@ def explain(aid:int, role=Depends(selected_space)):
 
 
 @app.get("/api/evaluation")
-def scores(role=Depends(selected_space)):
+def scores(role=Depends(lab_reader)):
     return evaluation if role=="admin" else workspaces.evaluate(workspace(role))
 
 
 @app.get("/api/labels.csv")
-def labels(role=Depends(selected_space)):
+def labels(role=Depends(lab_reader)):
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow(["event","timestamp","device","label","prediction","severity"])
@@ -714,7 +732,7 @@ def labels(role=Depends(selected_space)):
 
 
 @app.get("/api/report.pdf")
-def pdf(role=Depends(selected_space)):
+def pdf(role=Depends(lab_reader)):
     content = services.report(workspace(role).snapshot(),scores(role))
     with workspace(role).db() as db:
         db.execute("insert into reports values(?,?)",(role.partition(":")[0],time.time()))

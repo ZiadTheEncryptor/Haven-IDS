@@ -1,6 +1,6 @@
 """Record the isolated demonstration workspace, with English explanatory captions."""
 import re
-import secrets
+import os
 import time
 from playwright.sync_api import sync_playwright, expect
 
@@ -9,11 +9,12 @@ with sync_playwright() as pw:
     b=pw.chromium.launch(executable_path="/usr/bin/chromium",args=["--no-sandbox"])
     size=dict(width=1280,height=1024)
     ctx=b.new_context(ignore_https_errors=True,locale="en-US",timezone_id="UTC",viewport=size,record_video_dir="/tmp/record",record_video_size=size)
-    account=dict(name="demo_"+secrets.token_hex(3),password="Ax!"+secrets.token_hex(12))
-    for action in ("register","login"):
-        assert ctx.request.post(url+"/api/"+action,data=account if action=="login" else dict(account,email=account["name"]+"@example.com"),headers={"X-Lab":"1"}).ok
+    assert os.environ.get("DISPOSABLE_TOUR")=="yes"
+    account=dict(name="admin",password=os.environ["ADMIN_PASSWORD"])
+    headers={"X-Lab":"1","X-Haven-Space":"personal"}
+    assert ctx.request.post(url+"/api/login",data=account,headers=headers).ok
     def post(route):
-        assert ctx.request.post(url+"/api/"+route,data={},headers={"X-Lab":"1"}).ok
+        assert ctx.request.post(url+"/api/"+route,data={},headers=headers).ok
     for d in ("camera","plug","light"):
         post("device?device="+d)
     time.sleep(12)
@@ -29,7 +30,7 @@ with sync_playwright() as pw:
         """)
     p.route("**/style.css",css)
     p.goto(url)
-    p.evaluate("async data=>{await api('login',data);await refresh()}",account)
+    p.evaluate("async data=>{tabHeaders['X-Haven-Space']='personal';await api('login',data);await refresh()}",account)
     expect(p.locator("#devices .card")).to_have_count(3)
     def caption(text):
         p.evaluate("""text=>{

@@ -55,6 +55,15 @@ with sync_playwright() as pw:
         assert home not in ids
         ids.append(home)
         assert post("workspaces",{"title":"  "+title+" "}).status==409
+        if not admin:
+            expect(p.locator('#pages a[href="#lab"]')).to_be_hidden()
+            expect(p.locator("#physical")).to_be_visible()
+            assert post("device?device=camera",{}).status==403
+            foreign=create("Work")
+            p.select_option("#spaceList",value=home)
+            expect(p.locator("#overview")).to_have_text(title)
+            ctx.close()
+            continue
         if p.locator("#menuToggle").is_visible():
             p.click("#menuToggle")
         p.click('#pages a[href="#lab"]')

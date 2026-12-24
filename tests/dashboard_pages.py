@@ -23,7 +23,7 @@ with sync_playwright() as pw:
         p.fill("#name",name)
         p.fill("#password",password)
         p.click("#submitAuth")
-        expect(p.locator('#devices')).to_be_visible()
+        expect(p.locator('#devices' if admin else '#physical')).to_be_visible()
         expect(p.locator('#plot')).to_be_hidden()
         expect(p.locator("#verifyBanner")).to_have_count(0)
         p.click("#settings")
@@ -39,6 +39,12 @@ with sync_playwright() as pw:
         p.fill("#spaceName",title)
         p.click("#createSpace")
         expect(p.locator("#overview")).to_have_text(title)
+        if not admin:
+            expect(p.locator('#pages a[href="#lab"]')).to_be_hidden()
+            expect(p.locator("#physical")).to_be_visible()
+            assert post("device?device=camera",{}).status==403
+            ctx.close()
+            continue
         if p.locator("#menuToggle").is_visible():
             p.click("#menuToggle")
         p.click('#pages a[href="#lab"]')

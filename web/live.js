@@ -41,7 +41,7 @@ function renderSensors(s){
         add('p',key+' · '+low+' – '+high+' '+units[key]+' · '+values.length+' samples')
       }
     }
-    add('button',sensor.enabled?'Pause':'Resume').onclick=async()=>{
+    add('button',s.role==='user'?(sensor.enabled?'Block readings':'Restore readings'):(sensor.enabled?'Pause':'Resume')).onclick=async()=>{
       await api('wifi/'+sensor.id+'/'+(sensor.enabled?'pause':'resume'),{})
       await refresh()
     }
@@ -185,3 +185,36 @@ async function wifiAction(button,listing){
 sensorEl('loadEntities').onclick=e=>wifiAction(e.target,true)
 sensorEl('wifiLink').onclick=e=>wifiAction(e.target,false)
 wifiMode()
+
+function renderStreams(sensors){
+  const active=sensors.filter(x=>x.enabled)
+  const rate=x=>x.history.filter(r=>r.ts>Date.now()/1000-60).length
+  const stats=[['Linked devices',sensors.length],['Monitoring enabled',active.length],
+    ['Readings · last minute',sensors.reduce((n,x)=>n+rate(x),0)]]
+  sensorEl('kpis').innerHTML=stats.map(([label,n])=>
+    '<div class="card"><span>'+label+'</span><div class="number">'+n+'</div></div>').join('')
+  const target=sensorEl('streams')
+  target.replaceChildren()
+  if(!sensors.length)target.textContent='Connect a Wi-Fi device from Home to see its readings.'
+  for(const x of sensors){
+    const card=document.createElement('article')
+    card.className='card'
+    const title=document.createElement('h3')
+    title.textContent=x.name
+    const summary=document.createElement('p')
+    summary.textContent=(x.enabled?x.connection:'Blocked in Haven')+' · '+rate(x)+' readings in the last minute'
+    const button=document.createElement('button')
+    button.textContent=x.enabled?'Block readings':'Restore readings'
+    button.onclick=async()=>{
+      await api('wifi/'+x.id+'/'+(x.enabled?'pause':'resume'),{})
+      await refresh()
+    }
+    card.append(title,summary,button)
+    for(const r of x.history.slice(0,5)){
+      const row=document.createElement('p')
+      row.textContent=time(r.ts)+' · '+Object.entries(r.values).map(([key,value])=>key+' '+value+(units[key]||'')).join(' · ')
+      card.append(row)
+    }
+    target.append(card)
+  }
+}

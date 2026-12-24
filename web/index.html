@@ -12,7 +12,7 @@
 <header><div id="navBox" hidden>
 <button id="menuToggle" type="button" aria-label="Dashboard navigation" aria-expanded="false" aria-controls="pages"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M3 5h18M3 12h18M3 19h18"/></svg></button>
 <nav hidden id="pages" aria-label="Dashboard">
-<a href="#home">Home</a><a href="#lab">Private lab</a><a href="#traffic">Traffic &amp; alerts</a><a href="#responses">Response log</a>
+<a href="#home">Home</a><a hidden href="#lab">Private lab</a><a href="#traffic">Traffic &amp; alerts</a><a href="#responses">Response log</a>
 </nav></div><strong><svg aria-hidden="true" width="30" height="32" viewBox="0 0 32 34"><path d="M3 12L16 2L29 12V19Q29 26 16 32Q3 26 3 19Z M10 20L14 24L23 14" stroke="currentColor" stroke-width="2.5" fill="none"/></svg>Haven</strong><span>Smart Home IDS</span><i></i><button id="theme" aria-label="Switch theme"></button><span id="identity"></span><button hidden id="settings" aria-haspopup="dialog" aria-controls="emailSettings">Settings</button><button hidden id="logout">Sign out</button></header>
 
 <div id="access">
@@ -180,7 +180,7 @@
 
 <h2>Live IoT devices</h2>
 
-<p>Connect a device on your home Wi-Fi. Haven reads measurements in the background while Docker is running.</p>
+<p>Connect a device on your home Wi-Fi. Haven reads measurements while the service is running.</p>
 
 <div id="discovery"><section><h3>Nearby on Wi-Fi</h3><button id="scan">Scan again</button></section><p id="nearStatus" role="status">Waiting for device announcements…</p><section id="nearList"></section></div>
 
@@ -259,6 +259,11 @@
 
 <section><h2>Lab devices</h2></section>
 <div class="grid" id="labDevices"></div></div>
+<div data-page="streams" hidden>
+<h2>Device traffic</h2>
+<p>Incoming sensor readings in the last minute, up to 60 per device. Blocking stops this connection in Haven only. It does not disconnect the device from Wi-Fi.</p>
+<div class="grid" id="streams"></div>
+</div>
 <div data-page="traffic" hidden>
 <section id="policyControls" hidden><label for="highPolicy">High severity response</label>
 <select id="highPolicy"><option value="manual">Ask me first</option><option value="blocked">Block simulated source</option><option value="isolated">Isolate device</option></select>
