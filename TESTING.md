@@ -45,10 +45,10 @@ The last command replaces the demonstration exports. The six unit tests use temp
 | RF |39|16|32|57|70.91%|40.63%|51.66%|33.33%|
 | XGBoost |24|0|48|72|100%|25%|40%|0%|
 | Joint ML |24|0|48|72|100%|25%|40%|0%|
-| Behavior |60|3|45|36|95.24%|62.50%|75.47%|6.25%|
-| Hybrid |96|3|45|0|96.97%|100%|98.46%|6.25%|
+| Behavior |60|0|48|36|100%|62.50%|76.92%|0%|
+| Hybrid |96|0|48|0|100%|100%|100%|0%|
 
-Rules perform best on deliberately constructed signature cases. The hybrid retained the three false positives from legitimate bursts. The public models transfer poorly to these simplified device summaries. These measurements provide no estimate of real-home effectiveness.
+Rules and hybrid tie on these deliberately constructed cases. Before tuning, the three benign bursts triggered behavior alone (8.79, 10.60 and 8.56 standard deviations). They now await confirmation without training the baseline. This can miss isolated moderate anomalies. Repeating the same generator with seeds 101, 202 and 303 produced 96 detections and zero false positives per run. These are synthetic replications, not independent validation. The public models transfer poorly to these simplified device summaries. These measurements provide no estimate of real-home effectiveness.
 
 ## CICIoT2023 subset
 

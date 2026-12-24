@@ -102,6 +102,9 @@ class Pipeline(unittest.TestCase):
                 self.engine.models["XGB"],"predict_proba",return_value=scores):
             self.assertFalse(accept("Normal","Normal","ml-only"))
         self.assertEqual(self.s.snapshot()["total"],2)
+        row=self.s.snapshot(page=1)["actions"][0]
+        self.assertEqual(row["drop_count"],2)
+        self.assertIn("XGBoost",row["last_reason"])
         with self.assertRaises(ValueError):
             self.s.restore_device("camera","admin",aid+1)
         self.s.restore_device("camera","admin",aid)
@@ -186,12 +189,22 @@ class Pipeline(unittest.TestCase):
                 raise RuntimeError()
         self.assertEqual(len(sent),1)
 
+    def test_rate_confirmation(self):
+        f=fixture("camera")
+        f.rate=55
+        self.assertIsNone(self.s.ingest("burst","Normal",f.model_dump()))
+        self.assertTrue(self.s.snapshot()["events"][0]["result"]["pending"])
+        self.assertTrue(self.s.ingest("again","Normal",f.model_dump()))
+        f.rate=125
+        self.assertTrue(self.engine.detect(f,self.engine.reference["camera"])["behavior"])
+
     def test_evaluation(self):
         self.assertEqual(metrics([1,0,0,1],[1,0,1,0])["F1"],.5)
         self.assertEqual(metrics([],[])["FPR"],0)
         results = self.engine.evaluate()
         print(results["lab"]["All"],results["CICIoT2023"]["XGB"]["All"])
         self.assertEqual(results["lab"]["All"]["hybrid"]["TP"],96)
+        self.assertEqual(results["lab"]["All"]["hybrid"]["FP"],0)
 
     def test_integrations(self):
         row={"title":"DoS","severity":"High"}

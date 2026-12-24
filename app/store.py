@@ -25,6 +25,9 @@ CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY REFERENCES events, devi
  ts REAL, title TEXT, severity TEXT, technique TEXT, notification TEXT);
 CREATE TABLE IF NOT EXISTS actions(id INTEGER PRIMARY KEY, alert INTEGER REFERENCES alerts,
  device TEXT, ts REAL, actor TEXT, state TEXT);
+CREATE TABLE IF NOT EXISTS drops(uid TEXT PRIMARY KEY, alert INTEGER NOT NULL REFERENCES alerts ON DELETE CASCADE,
+ ts REAL NOT NULL, reason TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS drop_time ON drops(alert,ts DESC);
 CREATE TABLE IF NOT EXISTS explanations(alert INTEGER REFERENCES alerts, actor TEXT, ts REAL, content TEXT);
 CREATE TABLE IF NOT EXISTS reports(actor TEXT, ts REAL);
 CREATE INDEX IF NOT EXISTS action_alert ON actions(alert);
@@ -151,9 +154,21 @@ class Store:
             if row["state"] == "isolated" or (self.private and row["state"] == "blocked" and f.source == "192.0.2.50"):
                 return
             history = json.loads(row["baseline"])
-            result = self.engine.detect(f, history)
+            previous = db.execute("select ts,result from events where device=? order by id desc limit 1",(d,)).fetchone()
+            repeated = bool(previous and 0 <= now-previous[0] <= 30 and json.loads(previous[1]).get("pending"))
+            result = self.engine.detect(f, history, repeated)
             # False signals a policy drop to the receiver. None is normal for clean samples.
             if not self.private and row["state"] == "blocked" and result["hybrid"]:
+                signals = []
+                if result["rule"]:
+                    signals.append("Signature ("+result["rule"]+")")
+                if result["behavior"]:
+                    signals.append("Behavior (rate anomaly)")
+                if result["ML"]:
+                    signals.append("ML (Random Forest + XGBoost)")
+                db.drop_reason = " + ".join(signals)
+                db.execute("""insert or ignore into drops select ?,alert,?,? from actions
+                            where device=? order by id desc limit 1""",(uid,now,db.drop_reason,d))
                 return False
             cursor = db.execute("""insert or ignore into events values(
                 coalesce((select max(id) from events),(select last_event from lab_reset),0)+1,
@@ -161,7 +176,7 @@ class Store:
                                 (uid,now,d,label,f.model_dump_json(),json.dumps(result)))
             if not cursor.rowcount:
                 return
-            if not result["hybrid"]:
+            if not result["hybrid"] and not result.get("pending"):
                 history = (history + [f.rate])[-80:]
             db.execute("update devices set seen=?,baseline=? where device=?",
                        (now,json.dumps(history),d))
@@ -180,7 +195,7 @@ class Store:
                 return aid, f'{result["severity"]} | {DEVICES[d][0]} | {title} | {result["technique"]}'
 
     def snapshot(self, query="", level="", before=0, page=None, response_page=1,
-                 since=0, until=0, danger="", action="", oldest=False, response_query=""):
+                 since=0, until=0, danger="", action="", oldest=False, response_query="", report=False):
         with self.db() as db:
             devices = []
             for row in db.execute("select * from devices order by device"):
@@ -214,6 +229,8 @@ class Store:
                 order = """case a.severity when 'Critical' then 0 when 'High' then 1
                     when 'Medium' then 2 when 'Low' then 3 else 4 end, a.id desc limit 5 offset ?"""
                 args += ((current-1)*5,)
+            if report and page == 1:
+                order = order.replace("limit 5", "limit 30")
             alerts = [dict(r) for r in db.execute("""select a.*,
                 (select result from events where id=a.id) as result""" + filters+" order by "+order,args)]
             history = """ from actions x join devices d on x.device=d.device join alerts a on x.alert=a.id
@@ -223,6 +240,8 @@ class Store:
                 # Restoring a device is an audit event, not a new alert decision.
                 history += """ and x.id=(select coalesce(max(case when h.state!='active' then h.id end),max(h.id))
                               from actions h where h.alert=x.alert)"""
+            activity = "max(x.ts,coalesce((select max(ts) from drops b where b.alert=x.alert),0))"
+            history = history.replace("x.ts",activity)
             params = (since,since,until,until,danger,danger,action,action)
             if response_query:
                 history += " and (a.device||' '||a.title||' '||a.technique||' '||a.id||' '||x.actor) like ?"
@@ -231,7 +250,13 @@ class Store:
             rpages = max(1,(count+4)//5)
             rp = min(rpages,max(1,response_page))
             order = " order by x.ts,x.id" if oldest else " order by x.ts desc,x.id desc"
-            actions = [dict(r) for r in db.execute("select x.*,d.state as current,(select h.alert from actions h where h.device=x.device order by h.id desc limit 1) as controlling,a.title,a.severity"+
+            order = order.replace("x.ts",activity)
+            actions = [dict(r) for r in db.execute("""select x.*,
+                (select count(*) from drops b where b.alert=x.alert) as drop_count,
+                (select reason from drops b where b.alert=x.alert order by ts desc limit 1) as last_reason,
+                (select max(ts) from drops b where b.alert=x.alert) as last_drop,d.state as current,
+                (select h.alert from actions h where h.device=x.device order by h.id desc limit 1) as controlling,
+                a.title,a.severity"""+
                 history+order+" limit ? offset ?",params+(5 if page is not None else 20,(rp-1)*5))]
             events = [dict(r) for r in db.execute("""select e.*,a.title,a.technique,a.severity,a.notification,
                 (select x.state from actions x where x.alert=e.id order by x.id desc limit 1) as handled from events e left join alerts a on a.id=e.id and not exists(select 1 from actions where alert=e.id) order by e.id desc limit 60""")]

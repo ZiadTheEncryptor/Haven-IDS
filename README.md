@@ -56,13 +56,13 @@ Each account can organize devices in separate workspaces. Compatible Wi-Fi devic
 
 ## What the tests showed
 
-Across **144 controlled lab observations**, the hybrid detector flagged all 96 simulated incidents and 3 of the 48 normal observations. The signature rules alone performed better on these deliberately constructed cases.
+Across **144 controlled lab observations**, the hybrid detector flagged all 96 simulated incidents and none of the 48 normal observations. Signatures alone also matched every deliberately constructed case. The earlier detector flagged three short bursts. Moderate rate-only TCP bursts now require confirmation, so a one-off anomaly can pass.
 
 | Lab detector | Precision | Recall | F1 | False positive rate |
 | --- | ---: | ---: | ---: | ---: |
 | Signatures | 100% | 100% | 100% | 0% |
-| Behavioral baseline | 95.24% | 62.50% | 75.47% | 6.25% |
-| Hybrid | 96.97% | 100% | 98.46% | 6.25% |
+| Behavioral baseline | 100% | 62.50% | 76.92% | 0% |
+| Hybrid | 100% | 100% | 100% | 0% |
 
 These results describe the fixtures only. See [test methodology and limitations](TESTING.md) for the separate public-data evaluation and the impact of class imbalance.
 
@@ -262,7 +262,7 @@ At 1120 CSS pixels and above, select a page in the header. Below that width, ope
 - **Home** shows risk, observation totals, Wi-Fi connections and device inventory.
 - **Private lab** (admin only) manages Docker devices, CSV imports. Switch from Discussion lab to a private workspace to add devices.
 - **Traffic & alerts** runs scenarios and compares the latest packet rate with the usual rate. Filtering the chart selects one device within the newest 60 readings. Alerts lists only items awaiting a response. Pages show five alerts, highest severity first and newest first on ties.
-- **Response log** shows up to five alerts per page, each with its latest response. History shows all changes to that alert, newest first. Filter by local response date, danger level and action. Sort newest or oldest first. Change response applies a new device state and preserves earlier actions. Use Change response → Restore on the latest restriction for a blocked or isolated lab device. This records the restoration in History without reopening the alert or replacing its response. Controls apply to the lab, not a physical network firewall.
+- **Response log** shows up to five alerts per page, each with its latest response. History shows changes and each new blocked sample with its detector evidence. The row summarizes the latest drop and total. Dates and sorting include drop activity. Filter by local response date, danger level and action. Sort newest or oldest first. Change response applies a new device state and preserves earlier actions. Use Change response → Restore on the latest restriction for a blocked or isolated lab device. This records the restoration in History without reopening the alert or replacing its response. Controls apply to the lab, not a physical network firewall.
 
 ### Updating a previous installation
 
@@ -282,5 +282,5 @@ Login allows 15 attempts per account per ten minutes, resetting the account coun
 
 - In Settings, expand Verify email to see how verification enables password resets. Verified users can opt in to [high severity email notifications](MAIL.md).
 - On Traffic & alerts, choose the high severity response for the selected workspace. The default is manual unless the discussion lab has AUTO_ISOLATE enabled. Automatic blocking and isolation apply to new lab scenarios. CSV imports remain reviewable and never alter device policy automatically.
-- Device inventory distinguishes static lab findings from warning patterns in the most recent 60 stored observations for each device. These checks review metadata and do not inspect firmware or probe physical devices. PDF reports include the assessment.
+- Device inventory distinguishes static lab findings from warning patterns in the most recent 60 stored observations for each device. These checks review metadata and do not inspect firmware or probe physical devices. The PDF summarizes risk, next steps, up to 30 open alerts by priority, five recent responses and a separate synthetic test summary. Detailed assessments remain in Device inventory.
 - Explain alert summarizes the actual model scores and baseline deviation locally. Gemini is optional per operator when provisioned. Search Response log by device, alert, technique or actor. The dashboard keeps handled alerts out of the pending queue.

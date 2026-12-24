@@ -823,7 +823,8 @@ function render(s){
   $('logCount').textContent=params.until&&params.since>=params.until?'Choose an end date on or after the start date.':
     s.responseCount+(s.responseCount===1?' alert':' alerts')+' · latest responses'
   $('actions').innerHTML=s.actions.map(a=>`<div class="row"><div><b>${a.device} · ${a.state==="active"?"restored":a.state}</b>
-    <p>${time(a.ts)} · #${a.alert} · <span class="${a.severity}">${a.severity}</span> · ${a.title} · ${a.actor}</p></div><i></i>
+    <p>${time(a.ts)} · #${a.alert} · <span class="${a.severity}">${a.severity}</span> · ${a.title} · ${a.actor}</p>
+    ${a.drop_count?`<p><b>${a.drop_count} blocked sample${a.drop_count===1?'':'s'}</b> · ${time(a.last_drop)}<br>Latest detector evidence · ${a.last_reason}</p>`:''}</div><i></i>
     <span class="${a.current}">Now ${a.current}</span>
     ${s.role==='viewer'?'':'<button data-edit="'+a.id+'">Change response</button>'}
     <button data-history="${a.alert}">History</button></div>`).join('')||'<div class="empty">No matching responses</div>'
@@ -844,7 +845,7 @@ $('actions').onclick=async e=>{
       const row=document.createElement('div'),label=document.createElement('b'),info=document.createElement('span')
       row.className='row'
       label.className=entry.state
-      label.textContent=({active:'Device restored',blocked:'Blocked',isolated:'Isolated'})[entry.state]+(i===0?' · Latest':'')
+      label.textContent=({drop:'Sample blocked',active:'Device restored',blocked:'Blocked',isolated:'Isolated'})[entry.state]+(i===0?' · Latest':'')
       info.textContent=time(entry.ts)+' · '+entry.actor
       row.append(label,info)
       $('details').append(row)
@@ -928,7 +929,7 @@ $('run').onclick=async()=>{
     const after=state.events[0]?.id||0
     const outcome=await api('run?case='+encodeURIComponent(name),{})
     if(outcome.blocked){
-      $('scenarioText').textContent='Blocked by hybrid detection · '+name+'. No new alert created.'
+      $('scenarioText').textContent='Blocked by '+outcome.reason+' · '+name+'. No new alert created.'
       $('run').disabled=false
       return refresh()
     }

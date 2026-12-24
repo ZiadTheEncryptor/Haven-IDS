@@ -65,6 +65,13 @@ with sync_playwright() as pw:
         p.evaluate("()=>refresh()")
         expect(p.locator('#devices [data-restore]')).to_have_count(0)
         p.evaluate("()=>location.hash='#responses'")
+        assert p.evaluate("""async()=>{const r=await fetch('/api/report.pdf',{headers:tabHeaders});
+            return r.ok && (await r.text()).startsWith('%PDF')}""")
+        expect(p.locator("#actions")).to_contain_text("Signature (DoS)")
+        p.locator("#actions [data-history]").first.click()
+        expect(p.locator("#details")).to_contain_text("Sample blocked")
+        expect(p.locator("#details")).to_contain_text("Behavior")
+        p.click("#close")
         p.locator("#actions [data-edit]").first.click()
         p.click('[data-action="active"]')
         p.wait_for_function("()=>state.actions[0].current==='active'")

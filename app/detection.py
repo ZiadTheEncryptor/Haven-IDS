@@ -47,18 +47,23 @@ class Engine:
         rng = random.Random(471)
         self.reference = {d: [fixture(d, rng=rng).rate for _ in range(40)] for d in DEVICES}
 
-    def detect(self, flow, history):
+    def detect(self, flow, history, repeated=False):
         rule = signature(flow)
         x = np.array([features(flow)])
         rf, xgb = [float(model.predict_proba(x)[0, 1]) for model in self.models.values()]
         z = abs(flow.rate - mean(history)) / max(.1, pstdev(history))
         ml = min(rf, xgb) >= .85
-        behavior = z >= 4
+        # Confirm moderate, otherwise clean upward bursts before alerting.
+        baseline = mean(history)
+        pending = (z >= 4 and baseline < flow.rate < 2*baseline and not repeated
+                   and not rule and not ml and flow.ports == 1 and not flow.failures
+                   and not flow.denied and not flow.binding_changed and flow.proto == "TCP")
+        behavior = z >= 4 and not pending
         triggered = bool(rule or behavior or ml)
         severity = ("High" if rule and (behavior or ml) else "Medium" if rule or behavior
                     else "Low" if ml else "Normal")
         return dict(rule=rule, technique=TECHNIQUES.get(rule, "Unmapped"), RF=rf, XGB=xgb,
-                    ML=ml, behavior=behavior, deviation=round(z, 2), hybrid=triggered,
+                    ML=ml, pending=pending, behavior=behavior, deviation=round(z, 2), hybrid=triggered,
                     severity=severity)
 
     def evaluate(self):

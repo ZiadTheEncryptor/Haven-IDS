@@ -99,7 +99,7 @@ class Fleet:
             dropped = False
             if ok:
                 alert = space.ingest(uid,case,flow.model_dump(),db)
-                dropped = alert is False
+                dropped = db.drop_reason if alert is False else None
                 ok = not dropped
         with self.lock:
             self.recent.setdefault(space.path,deque(maxlen=240)).append(dict(
@@ -107,7 +107,7 @@ class Fleet:
         if ok and alert and not space.private:
             self.on_alert(alert)
         if detailed and ok is False and dropped:
-            return "hybrid_drop"
+            return {"blocked":True,"reason":dropped}
         return ok
 
     async def listen(self, sock):

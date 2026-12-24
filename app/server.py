@@ -761,8 +761,8 @@ async def run(case: str, role=Depends(lab_admin)):
         raise HTTPException(409,"Restore the device first")
     try:
         outcome = await fleet.request(app.state.client,space,d,case)
-        if outcome == "hybrid_drop":
-            return {"blocked":True}
+        if isinstance(outcome,dict):
+            return outcome
         if not outcome:
             raise HTTPException(409,"Sample rejected. Check device policy and Docker.")
     except (TimeoutError,OSError):
@@ -792,7 +792,8 @@ def lab_reader(role=Depends(selected_space)):
 def response_history(aid:int, role=Depends(lab_reader)):
     with workspace(role).db() as db:
         return [dict(row) for row in db.execute(
-            "select ts,actor,state from actions where alert=? order by id desc",(aid,))]
+            """select ts,actor,state from actions where alert=?
+            union all select ts,reason,'drop' from drops where alert=? order by ts desc""",(aid,aid))]
 
 
 @app.post("/api/response/{aid}")
@@ -839,7 +840,7 @@ def labels(role=Depends(lab_reader)):
 
 @app.get("/api/report.pdf")
 def pdf(role=Depends(lab_reader)):
-    content = services.report(workspace(role).snapshot(),scores(role))
+    content = services.report(workspace(role).snapshot(page=1,report=True),evaluation)
     with workspace(role).db() as db:
         db.execute("insert into reports values(?,?)",(role.partition(":")[0],time.time()))
     return Response(content,media_type="application/pdf")

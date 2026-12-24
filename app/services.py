@@ -62,46 +62,103 @@ def explain(row, external=True, gemini=None):
 
 
 def report(state, evaluation):
+    """A bounded overview followed by any overflow from the report snapshot."""
     buf = BytesIO()
     c = Canvas(buf, pagesize=(595,842))
-    c.setTitle("Smart Home IDS | Security report")
-    def header():
-        c.setFillColorRGB(.04,.12,.18)
-        c.rect(0,755,595,87,fill=1,stroke=0)
-        c.setFillColorRGB(1,1,1)
-        c.setFont("Helvetica-Bold",18)
-        c.drawString(36,795,"Haven   /   Smart Home IDS security report")
-        c.setFont("Helvetica",10)
-        c.drawString(36,774,datetime.now(timezone.utc).strftime("%d %b %Y   %H:%M UTC"))
-        c.setFillColorRGB(.05,.13,.19)
-        c.setFont("Helvetica",10)
-    header()
-    y=728
-    def line(text):
-        nonlocal y
-        if y<40:
+    c.setTitle("Haven | Security overview")
+    ink, muted, teal, pale = "#102D40", "#456174", "#006F69", "#EFF5F7"
+    stamp = datetime.now(timezone.utc).strftime("%d %b %Y   %H:%M UTC")
+    def text(x,y,value,size=10,color=ink,bold=False,width=520):
+        face = "Helvetica-Bold" if bold else "Helvetica"
+        value = str(value)
+        while size > 8 and c.stringWidth(value,face,size)>width:
+            size -= .5
+        if c.stringWidth(value,face,size)>width:
+            while value and c.stringWidth(value+"...",face,size)>width:
+                value = value[:-1]
+            value += "..."
+        c.setFont(face,size)
+        c.setFillColor(color)
+        c.drawString(x,y,value)
+    def box(x,y,w,h,color):
+        c.setFillColor(color)
+        c.roundRect(x,y,w,h,min(6,h/2,w/2),stroke=0,fill=1)
+    def frame(title):
+        box(34,785,26,26,teal)
+        text(41,792,"H",15,"#FFFFFF",True)
+        text(69,793,"HAVEN   /   SECURITY REPORT",11,teal,True)
+        text(411,793,stamp,10,muted)
+        text(34,745,title,25,ink,True)
+        box(34,46,527,1,pale)
+        text(34,28,"Haven   /   Times in UTC   /   Risk reflects recorded alerts, including handled ones.",9,muted)
+        text(522,28,f"{c.getPageNumber():02d}",10,teal,True)
+    def clock(ts):
+        return datetime.fromtimestamp(ts,timezone.utc).strftime("%d %b %H:%M")
+    frame("Security overview")
+    for i,(name,num) in enumerate([("Home risk",f"{state['risk']} / 100"),("Open alerts",state["matched"]),
+                                   ("Handled alerts",state["responseCount"]),("Samples saved",state["total"])]):
+        x=34+134*i
+        box(x,663,125,61,pale)
+        text(x+10,704,name,10,muted,True)
+        text(x+10,676,num,18,ink,True,106)
+    alerts=state["alerts"]
+    devices=sorted(state["devices"],key=lambda d:-d["risk"])
+    actions=state["actions"]
+    box(34,598,527,52,ink)
+    text(46,630,"NEXT STEP",9,"#81E0D2",True)
+    tip = "No open alerts. Review device restrictions before restoring access."
+    if alerts:
+        a=alerts[0]
+        tip=f"Review #{a['id']} on {a['device']} in Traffic & alerts. Check whether this activity was expected."
+    elif not any(d["status"] in ("blocked","isolated") for d in devices):
+        tip="No open alerts. Check that devices are online and sending readings."
+    text(46,611,tip,11,"#FFFFFF",False,500)
+    def device(d,y):
+        text(44,y,d["name"],11,ink,True,150)
+        text(201,y,d["status"].title(),10,muted)
+        box(320,y-1,140,7,"#DAE6EB")
+        if d["risk"]:
+            box(320,y-1,1.4*d["risk"],7,"#B03F31" if d["risk"]>=60 else teal)
+        text(476,y,f"{d['risk']} / 100",10,ink,True)
+    def alert(a,y):
+        r=a["result"]
+        why=" + ".join(k for k,v in (("Rule",r["rule"]),("Rate",r["behavior"]),("ML",r["ML"])) if v)
+        text(44,y,a["severity"],10,{"High":"#AE362A","Medium":"#915200"}.get(a["severity"],teal),True)
+        text(110,y,f"#{a['id']}   {a['device']} / {a['title']}",10,ink,True,226)
+        text(343,y,why,9,muted,False,116)
+        text(469,y,clock(a["ts"]),9,muted)
+    def action(a,y):
+        text(44,y,f"#{a['alert']}   {a['device']}",10,ink,True,112)
+        text(158,y,"Now "+a["current"],10,teal,True,92)
+        reason=f"Samples blocked   {a['drop_count']}"
+        text(262,y,reason,10,muted)
+        text(469,y,clock(max(a["ts"],a["last_drop"] or 0)),9,muted)
+    def section(title,rows,draw,y,limit):
+        text(34,y,title,14,ink,True)
+        for i,row in enumerate(rows[:limit]):
+            pos=y-25-24*i
+            if i%2==0:
+                box(34,pos-6,527,22,pale)
+            draw(row,pos)
+        if not rows:
+            text(44,y-25,"Nothing recorded yet.",10,muted)
+    section("Devices by risk",devices,device,570,3)
+    section("Open alerts by priority",alerts,alert,450,5)
+    text(34,302,"Rule = known pattern     /     Rate = unusual traffic     /     ML = both models agreed",9,muted)
+    section("Recent responses",actions,action,270,5)
+    text(34,118,"See Response log > History for the reason behind each blocked sample.",10,muted)
+    box(34,59,527,40,pale)
+    m=evaluation["lab"]["All"]["hybrid"]
+    if "private" not in evaluation and "TP" in m:
+        text(44,83,"Simulation test   /   Separate from your live activity",10,teal,True)
+        text(44,68,f"Detected {m['TP']} of {m['TP']+m['FN']} simulated attacks. False alarms on {m['FP']} of {m['TN']+m['FP']} normal samples.",10)
+    else:
+        text(44,75,"Review lab responses before taking action on a real device.",10,teal,True)
+    for title,rows,draw in [("More devices",devices[3:],device),("More open alerts",alerts[5:],alert)]:
+        for i in range(0,len(rows),25):
             c.showPage()
-            header()
-            y=728
-        c.drawString(36,y,text)
-        y-=18
-    line(f"Home risk {state['risk']}/100    |    {state['total']} observations    |    {state['count']} alerts")
-    for d in state["devices"]:
-        line(f"{d['name']}   /   {d['status']}   /   Risk {d['risk']}   /   "+", ".join(d["findings"]))
-        check=d.get("assessment")
-        if check:
-            line(f"   Last {check['samples']} samples: {len(check['signals'])} observed warning patterns")
-            for signal in check["signals"]:
-                line("   - "+signal)
-    line(" ")
-    line(("Workspace" if "private" in evaluation else "Synthetic")+" evaluation    /    Precision     Recall     F1     FPR")
-    for name, m in evaluation["lab"]["All"].items():
-        line(name+"     "+"     ".join(f"{m[k]:.2%}" for k in ("precision","recall","F1","FPR")))
-    line(" ")
-    line("Latest 30 alerts    /    UTC")
-    for a in state["alerts"]:
-        ts=datetime.fromtimestamp(a["ts"],timezone.utc).strftime("%Y-%m-%d %H:%M")
-        line(f"{ts}   #{a['id']}   {a['device']}   {a['severity']}   {a['title']}    {a['technique']}")
+            frame(title)
+            section("Risk order" if draw==device else "Priority order   /   Up to 30 open alerts",rows[i:],draw,703,25)
     c.save()
     return buf.getvalue()
 

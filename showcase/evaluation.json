@@ -43,26 +43,26 @@
       },
       "behavior": {
         "TP": 60,
-        "FP": 3,
-        "TN": 45,
+        "FP": 0,
+        "TN": 48,
         "FN": 36,
-        "precision": 0.9523809523809523,
+        "precision": 1.0,
         "recall": 0.625,
-        "F1": 0.7547169811320755,
-        "FPR": 0.0625
+        "F1": 0.7692307692307693,
+        "FPR": 0.0
       },
       "hybrid": {
         "TP": 96,
-        "FP": 3,
-        "TN": 45,
+        "FP": 0,
+        "TN": 48,
         "FN": 0,
-        "precision": 0.9696969696969697,
+        "precision": 1.0,
         "recall": 1.0,
-        "F1": 0.9846153846153847,
-        "FPR": 0.0625
+        "F1": 1.0,
+        "FPR": 0.0
       }
     },
-    "Port scanning \u00b7 camera": {
+    "Port scanning · camera": {
       "rule": {
         "TP": 12,
         "FP": 0,
@@ -105,26 +105,26 @@
       },
       "behavior": {
         "TP": 12,
-        "FP": 3,
-        "TN": 45,
+        "FP": 0,
+        "TN": 48,
         "FN": 0,
-        "precision": 0.8,
+        "precision": 1.0,
         "recall": 1.0,
-        "F1": 0.8888888888888888,
-        "FPR": 0.0625
+        "F1": 1.0,
+        "FPR": 0.0
       },
       "hybrid": {
         "TP": 12,
-        "FP": 3,
-        "TN": 45,
+        "FP": 0,
+        "TN": 48,
         "FN": 0,
-        "precision": 0.8,
+        "precision": 1.0,
         "recall": 1.0,
-        "F1": 0.8888888888888888,
-        "FPR": 0.0625
+        "F1": 1.0,
+        "FPR": 0.0
       }
     },
-    "Port scanning \u00b7 plug": {
+    "Port scanning · plug": {
       "rule": {
         "TP": 12,
         "FP": 0,
@@ -167,26 +167,26 @@
       },
       "behavior": {
         "TP": 12,
-        "FP": 3,
-        "TN": 45,
+        "FP": 0,
+        "TN": 48,
         "FN": 0,
-        "precision": 0.8,
+        "precision": 1.0,
         "recall": 1.0,
-        "F1": 0.8888888888888888,
-        "FPR": 0.0625
+        "F1": 1.0,
+        "FPR": 0.0
       },
       "hybrid": {
         "TP": 12,
-        "FP": 3,
-        "TN": 45,
+        "FP": 0,
+        "TN": 48,
         "FN": 0,
-        "precision": 0.8,
+        "precision": 1.0,
         "recall": 1.0,
-        "F1": 0.8888888888888888,
-        "FPR": 0.0625
+        "F1": 1.0,
+        "FPR": 0.0
       }
     },
-    "Brute force \u00b7 camera": {
+    "Brute force · camera": {
       "rule": {
         "TP": 12,
         "FP": 0,
@@ -229,26 +229,26 @@
       },
       "behavior": {
         "TP": 0,
-        "FP": 3,
-        "TN": 45,
+        "FP": 0,
+        "TN": 48,
         "FN": 12,
         "precision": 0.0,
         "recall": 0.0,
         "F1": 0.0,
-        "FPR": 0.0625
+        "FPR": 0.0
       },
       "hybrid": {
         "TP": 12,
-        "FP": 3,
-        "TN": 45,
+        "FP": 0,
+        "TN": 48,
         "FN": 0,
-        "precision": 0.8,
+        "precision": 1.0,
         "recall": 1.0,
-        "F1": 0.8888888888888888,
-        "FPR": 0.0625
+        "F1": 1.0,
+        "FPR": 0.0
       }
     },
-    "Brute force \u00b7 light": {
+    "Brute force · light": {
       "rule": {
         "TP": 12,
         "FP": 0,
@@ -291,23 +291,23 @@
       },
       "behavior": {
         "TP": 12,
-        "FP": 3,
-        "TN": 45,
+        "FP": 0,
+        "TN": 48,
         "FN": 0,
-        "precision": 0.8,
+        "precision": 1.0,
         "recall": 1.0,
-        "F1": 0.8888888888888888,
-        "FPR": 0.0625
+        "F1": 1.0,
+        "FPR": 0.0
       },
       "hybrid": {
         "TP": 12,
-        "FP": 3,
-        "TN": 45,
+        "FP": 0,
+        "TN": 48,
         "FN": 0,
-        "precision": 0.8,
+        "precision": 1.0,
         "recall": 1.0,
-        "F1": 0.8888888888888888,
-        "FPR": 0.0625
+        "F1": 1.0,
+        "FPR": 0.0
       }
     },
     "ARP spoofing": {
@@ -353,26 +353,26 @@
       },
       "behavior": {
         "TP": 0,
-        "FP": 3,
-        "TN": 45,
+        "FP": 0,
+        "TN": 48,
         "FN": 12,
         "precision": 0.0,
         "recall": 0.0,
         "F1": 0.0,
-        "FPR": 0.0625
+        "FPR": 0.0
       },
       "hybrid": {
         "TP": 12,
-        "FP": 3,
-        "TN": 45,
+        "FP": 0,
+        "TN": 48,
         "FN": 0,
-        "precision": 0.8,
+        "precision": 1.0,
         "recall": 1.0,
-        "F1": 0.8888888888888888,
-        "FPR": 0.0625
+        "F1": 1.0,
+        "FPR": 0.0
       }
     },
-    "DoS \u00b7 camera": {
+    "DoS · camera": {
       "rule": {
         "TP": 12,
         "FP": 0,
@@ -415,26 +415,26 @@
       },
       "behavior": {
         "TP": 12,
-        "FP": 3,
-        "TN": 45,
+        "FP": 0,
+        "TN": 48,
         "FN": 0,
-        "precision": 0.8,
+        "precision": 1.0,
         "recall": 1.0,
-        "F1": 0.8888888888888888,
-        "FPR": 0.0625
+        "F1": 1.0,
+        "FPR": 0.0
       },
       "hybrid": {
         "TP": 12,
-        "FP": 3,
-        "TN": 45,
+        "FP": 0,
+        "TN": 48,
         "FN": 0,
-        "precision": 0.8,
+        "precision": 1.0,
         "recall": 1.0,
-        "F1": 0.8888888888888888,
-        "FPR": 0.0625
+        "F1": 1.0,
+        "FPR": 0.0
       }
     },
-    "DoS \u00b7 light": {
+    "DoS · light": {
       "rule": {
         "TP": 12,
         "FP": 0,
@@ -477,23 +477,23 @@
       },
       "behavior": {
         "TP": 12,
-        "FP": 3,
-        "TN": 45,
+        "FP": 0,
+        "TN": 48,
         "FN": 0,
-        "precision": 0.8,
+        "precision": 1.0,
         "recall": 1.0,
-        "F1": 0.8888888888888888,
-        "FPR": 0.0625
+        "F1": 1.0,
+        "FPR": 0.0
       },
       "hybrid": {
         "TP": 12,
-        "FP": 3,
-        "TN": 45,
+        "FP": 0,
+        "TN": 48,
         "FN": 0,
-        "precision": 0.8,
+        "precision": 1.0,
         "recall": 1.0,
-        "F1": 0.8888888888888888,
-        "FPR": 0.0625
+        "F1": 1.0,
+        "FPR": 0.0
       }
     },
     "Unauthorized MQTT": {
@@ -539,23 +539,23 @@
       },
       "behavior": {
         "TP": 0,
-        "FP": 3,
-        "TN": 45,
+        "FP": 0,
+        "TN": 48,
         "FN": 12,
         "precision": 0.0,
         "recall": 0.0,
         "F1": 0.0,
-        "FPR": 0.0625
+        "FPR": 0.0
       },
       "hybrid": {
         "TP": 12,
-        "FP": 3,
-        "TN": 45,
+        "FP": 0,
+        "TN": 48,
         "FN": 0,
-        "precision": 0.8,
+        "precision": 1.0,
         "recall": 1.0,
-        "F1": 0.8888888888888888,
-        "FPR": 0.0625
+        "F1": 1.0,
+        "FPR": 0.0
       }
     }
   },
