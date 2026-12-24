@@ -121,3 +121,5 @@ Run tests/reset_lab.py only in a disposable Compose stack with fresh volumes, sy
 Operator checks cover Wi-Fi discovery UI, Device traffic, direct lab navigation and HTTP 403 for simulator mutations. Use a disposable admin for simulation tests. Router access and real hardware are outside the isolated test.
 
 Router tests use mocked Home Assistant calls and verify exact switch selection, restore, state mismatch and rejection of ordinary or insecure links. Never disconnect real clients during automated tests.
+
+Router setup regression covers admin and operator visibility, viewer exclusion and policy filtering. With disposable storage and a mocked hub, verify encrypted persistence, cross-workspace isolation, forget and zero control calls during setup.

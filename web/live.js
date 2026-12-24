@@ -18,7 +18,7 @@ function openNetworkControl(sensor,enabled){
     if(apply.disabled)return
     cancel.disabled=apply.disabled=true
     try{
-      await api('router/'+encodeURIComponent(sensor.id),{enabled,password:password.value})
+      await api('router/'+encodeURIComponent(sensor.id),{enabled,password:password.value,target:sensor.policyTarget||''})
       dialog.close()
       toast('Home Assistant reports the policy switch '+(enabled?'ON':'OFF')+'.')
       await refresh()
@@ -27,7 +27,70 @@ function openNetworkControl(sensor,enabled){
   }
   dialog.showModal()
 }
+let routerCheck=0,routerVersion=0
+async function refreshRouter(force=false){
+  if(!state||state.role==='viewer'||state.spaceId==='empty')return
+  if(!force&&Date.now()<routerCheck)return
+  const version=++routerVersion
+  routerCheck=Date.now()+60000
+  const cards=sensorEl('policyCards')
+  try{
+    const result=await api('router')
+    if(version!==routerVersion)return
+    sensorEl('routerForget').hidden=!result.saved
+    sensorEl('routerSave').textContent=result.saved?'Check and replace':'Check and save'
+    const n=result.controls.length
+    const message=n?'Connected · '+n+' router policies available':result.saved?
+      'Saved hub unavailable or no compatible policies. Check the connection.':
+      'No supported connection found. Open Settings → Router connection.'
+    sensorEl('routerState').textContent=sensorEl('routerSummary').textContent=message
+    cards.replaceChildren()
+    for(const item of result.controls){
+      if(state.sensors.some(s=>s.entity===item.id&&s.id===item.hub))continue
+      const card=document.createElement('article')
+      card.className='card'
+      const title=document.createElement('h3')
+      title.textContent=item.name||item.id
+      const label=document.createElement('p')
+      label.textContent=item.id
+      card.append(title,label)
+      for(const enabled of [true,false]){
+        const button=document.createElement('button')
+        button.textContent=enabled?(item.control==='block'?'Block network access':'Isolate device'):'Restore network access'
+        button.onclick=()=>openNetworkControl({id:item.hub,name:title.textContent,entity:item.id,policyTarget:item.id,control:item.control},enabled)
+        card.append(button)
+      }
+      cards.append(card)
+    }
+  }catch(err){
+    if(version!==routerVersion)return
+    cards.replaceChildren()
+    sensorEl('routerState').textContent=sensorEl('routerSummary').textContent='Router connection unavailable.'
+  }
+}
+sensorEl('routerSettings').addEventListener('toggle',()=>{
+  if(!sensorEl('routerSettings').open)return
+  const hosts=(state.nearby||[]).filter(x=>x.mode==='Home Assistant').map(x=>x.host)
+  sensorEl('routerHosts').replaceChildren(...hosts.map(x=>new Option(x,x)))
+  refreshRouter(true)
+})
+async function saveRouter(forget){
+  const form=sensorEl('routerSetup'),error=form.querySelector('[role=alert]')
+  const token=sensorEl('routerToken')
+  error.textContent=''
+  sensorEl('routerSave').disabled=sensorEl('routerForget').disabled=true
+  try{
+    await api(forget?'router/forget':'router',forget?{}:{mode:'Home Assistant',tls:true,
+      host:sensorEl('routerHost').value.trim(),secret:token.value.trim()})
+    form.reset()
+    await refreshRouter(true)
+  }catch(err){error.textContent=err.message}
+  finally{token.value='';sensorEl('routerSave').disabled=sensorEl('routerForget').disabled=false}
+}
+sensorEl('routerSetup').onsubmit=e=>{e.preventDefault();saveRouter(false)}
+sensorEl('routerForget').onclick=()=>saveRouter(true)
 function renderSensors(s){
+  refreshRouter()
   sensorEl('routerInfo').textContent=!s.router?'Waiting for Windows discovery':
     !s.router.connected?'No Wi-Fi gateway detected':s.router.model||'Gateway detected · model not advertised'
 

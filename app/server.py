@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import sqlite3
 from pathlib import Path
 import re
@@ -465,7 +466,56 @@ async def link_wifi(data:wifi.Config,role=Depends(editable_space)):
     return app.state.wifi.add(workspace(role),data)
 
 
+def router_sources(space):
+    cipher=app.state.wifi.cipher
+    with space.db() as db:
+        rows=db.execute("select 'saved',config from router_link union all select id,config from wifi where enabled=1").fetchall()
+    hubs={}
+    for uid,blob in rows:
+        try:
+            cfg=wifi.Config.model_validate_json(cipher.decrypt(blob))
+        except (ValueError,wifi.InvalidToken):
+            continue
+        if cfg.mode=="Home Assistant" and cfg.tls:
+            key="saved-"+hashlib.sha256(blob).hexdigest()[:24] if uid=="saved" else uid
+            hubs.setdefault(cfg.host,(key,cfg))
+    return dict(hubs.values())
+
+
+@app.get("/api/router")
+async def router_status(role=Depends(editable_space)):
+    hubs=router_sources(workspace(role))
+    controls=[]
+    for uid,cfg in list(hubs.items())[:4]:
+        try:
+            controls.extend(dict(item,hub=uid) for item in await wifi.policy_switches(cfg))
+        except HTTPException:
+            continue
+    return {"saved":any(k.startswith("saved-") for k in hubs),"controls":controls}
+
+
+@app.post("/api/router")
+async def connect_router(data:wifi.Config,role=Depends(editable_space)):
+    controls=await wifi.policy_switches(data)
+    if not controls:
+        raise HTTPException(422,"No compatible policy switches. Check HTTPS and the Home Assistant switch names.")
+    raw=data.model_dump()
+    raw["secret"]=data.secret.get_secret_value()
+    blob=app.state.wifi.cipher.encrypt(json.dumps(raw).encode())
+    with workspace(role).db() as db:
+        db.execute("insert or replace into router_link values(1,?)",(blob,))
+    return {"count":len(controls)}
+
+
+@app.post("/api/router/forget")
+def forget_router(role=Depends(editable_space)):
+    with workspace(role).db() as db:
+        db.execute("delete from router_link")
+    return {"saved":False}
+
+
 class RouterCommand(CurrentPassword):
+    target: str=Field(default="",max_length=180)
     enabled: bool
 
 
@@ -474,6 +524,12 @@ async def router_command(uid:str,data:RouterCommand,role=Depends(editable_space)
     owner=role.partition(":")[0]
     recovery.limit(store,"confirm:"+owner,10)
     confirm_password(owner,data.password.get_secret_value())
+    if data.target:
+        cfg=router_sources(workspace(role)).get(uid)
+        if not cfg or not any(x["id"]==data.target for x in await wifi.policy_switches(cfg)):
+            raise HTTPException(403,"Policy unavailable. Refresh the router connection.")
+        cfg.target=data.target
+        return await wifi.set_network_control(cfg,data.enabled)
     with workspace(role).db() as db:
         row=db.execute("select config from wifi where id=? and enabled=1",(uid,)).fetchone()
     if not row:

@@ -15,6 +15,15 @@ with sync_playwright() as pw:
         else:
             data = dict(name=role, password=os.environ[role.upper()+"_PASSWORD"])
         p.evaluate("async data=>{await api('login',data);sessionStorage.setItem(tabKey,tabHeaders['X-Haven-Tab']);await refresh()}",data)
+        p.click("#settings")
+        if role=="viewer":
+            expect(p.locator("#routerSettings")).to_be_hidden()
+        else:
+            p.click("#routerSettings summary")
+            expect(p.locator("#routerHost")).to_be_visible()
+            expect(p.locator("#routerState")).to_contain_text("No supported connection")
+            assert p.evaluate("async()=>!(await api('router')).saved")
+        p.click("#closeSettings")
         def denied():
             expect(p.locator("#resetLab")).to_be_hidden()
             assert p.evaluate("""async()=> (await fetch('/api/discussion/reset',{

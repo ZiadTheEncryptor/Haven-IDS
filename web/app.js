@@ -743,6 +743,7 @@ function render(s){
   if(document.activeElement!==$('highPolicy')||$('highPolicy').disabled)$('highPolicy').value=s.responseMode||'manual'
   $('addressTitle').textContent=s.emailVerified?'Change email':'Verify email'
   if(s.accountEmail)$('linkedNotice').textContent=(s.emailVerified?'Verified · ':'Not verified · ')+s.accountEmail
+  $('routerSettings').hidden=s.role==='viewer'||s.spaceId==='empty'
   renderSpaces(s)
   state=s
   $('login').hidden=true

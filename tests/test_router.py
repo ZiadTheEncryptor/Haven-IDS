@@ -24,3 +24,12 @@ class RouterTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(HTTPException):
                     await wifi.set_network_control(c,True)
             self.assertEqual(client.post.await_count,3)
+
+    async def test_automatic_policy_filter(self):
+        c=wifi.Config(mode="Home Assistant",host="192.168.1.20",tls=True)
+        with patch.object(wifi,"choices",new_callable=AsyncMock) as choices:
+            choices.return_value=[{"id":x} for x in ("switch.haven_block_demo","switch.light","sensor.haven_isolate_x")]
+            rows=await wifi.policy_switches(c)
+            self.assertEqual(rows,[{"id":"switch.haven_block_demo","control":"block"}])
+            c.tls=False
+            self.assertEqual(await wifi.policy_switches(c),[])

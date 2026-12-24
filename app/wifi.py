@@ -36,6 +36,14 @@ def network_control(c):
     return match[1] if match else None
 
 
+async def policy_switches(c):
+    if c.mode!="Home Assistant" or not c.tls:
+        return []
+    items=await choices(c)
+    return [dict(item,control=kind) for item in items
+            if (kind:=network_control(c.model_copy(update={"target":item["id"]})))]
+
+
 async def set_network_control(c, enabled):
     if not network_control(c):
         raise HTTPException(403,"Use a dedicated HTTPS Home Assistant router switch.")
