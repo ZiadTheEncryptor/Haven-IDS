@@ -91,7 +91,16 @@ sensorEl('routerSetup').onsubmit=e=>{e.preventDefault();saveRouter(false)}
 sensorEl('routerForget').onclick=()=>saveRouter(true)
 function renderSensors(s){
   refreshRouter()
-  sensorEl('routerInfo').textContent=!s.router?'Waiting for Windows discovery':
+  const gateway=s.router?.manualGateway
+  sensorEl('gatewayGuide').hidden=!gateway
+  if(gateway){
+    const base='https://'+gateway+'/html/advance.html#'
+    sensorEl('gatewayDevices').href=base+'landevices'
+    sensorEl('gatewayAccess').href=base+'wlan_access'
+  }else{
+    for(const id of ['gatewayDevices','gatewayAccess'])sensorEl(id).removeAttribute('href')
+  }
+  sensorEl('routerInfo').textContent=gateway?'DG8045 · Saved profile':!s.router?'Waiting for Windows discovery':
     !s.router.connected?'No Wi-Fi gateway detected':s.router.model||'Gateway detected · model not advertised'
 
   sensorEl('physical').hidden=s.role==='viewer'

@@ -198,6 +198,14 @@
 <p>Connect a device on your home Wi-Fi. Haven reads measurements while the service is running.</p>
 
 <section><h3>Wi-Fi router</h3><span id="routerInfo" role="status"></span></section>
+<article id="gatewayGuide" hidden>
+<h3>Huawei DG8045 · Manual controls</h3>
+<p>Check that you are on your own Wi-Fi before opening the router. Confirm the device MAC in LAN Devices. Sign in on the router only.</p>
+<section><a id="gatewayDevices" target="_blank" rel="noopener noreferrer">LAN Devices ↗</a>
+<a id="gatewayAccess" target="_blank" rel="noopener noreferrer">Block / Restore in router ↗</a></section>
+<p>Under WLAN Access Rules, use the deny list for a single Wi-Fi client. To restore access remove only its entry. If the router uses another policy, stop before changing modes. Never select “Only allow” to block a client.</p>
+<p>Per-device LAN isolation unavailable in this connection. Opening a link changes nothing.</p>
+</article>
 <p id="routerSummary"></p><div class="grid" id="policyCards"></div>
 <details><summary>Network controls</summary>
 <p>Detection checks the Wi-Fi network of the Windows computer running Haven. Router access requires an authorized Home Assistant connection over HTTPS. Use Settings → Router connection with a dedicated switch named switch.haven_block_DEVICE or switch.haven_isolate_DEVICE, configured so ON restricts that client and OFF restores access. Never rename a power switch for this purpose.</p>

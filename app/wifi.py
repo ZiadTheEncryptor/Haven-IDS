@@ -24,7 +24,17 @@ def router_info(path=Path("/nearby/router.json")):
         if time.time()-path.stat().st_mtime>100:
             return None
         data=json.loads(path.read_text(encoding="utf-8-sig"))
-        return {"connected":data["connected"] is True,"model":str(data["model"])[:96]}
+        info={"connected":data["connected"] is True,"model":str(data["model"])[:96]}
+        try:
+            profile=json.loads(path.with_name("router-profile.json").read_text(encoding="utf-8-sig"))
+            host=ipaddress.IPv4Address(profile["gateway"])
+            if (profile["model"]=="DG8045" and info["connected"] and
+                    data.get("gateways")==[str(host)] and any(host in net for net in NETWORKS)
+                    and (not info["model"] or "DG8045" in info["model"].upper())):
+                info["manualGateway"]=str(host)
+        except (OSError,ValueError,TypeError,KeyError):
+            pass
+        return info
     except (OSError,TypeError,KeyError,ValueError):
         return None
 

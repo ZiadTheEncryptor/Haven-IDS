@@ -33,3 +33,16 @@ class RouterTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(rows,[{"id":"switch.haven_block_demo","control":"block"}])
             c.tls=False
             self.assertEqual(await wifi.policy_switches(c),[])
+
+    def test_gateway_profile(self):
+        import json, tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"router.json"
+            profile=path.with_name("router-profile.json")
+            host="192.168.22.1"
+            path.write_text(json.dumps(dict(connected=True,model="",gateways=[host])))
+            self.assertNotIn("manualGateway",wifi.router_info(path))
+            for candidate in (host,"192.168.23.1","invalid","8.8.8.8"):
+                profile.write_text(json.dumps(dict(model="DG8045",gateway=candidate)))
+                self.assertEqual(wifi.router_info(path).get("manualGateway"),host if candidate==host else None)

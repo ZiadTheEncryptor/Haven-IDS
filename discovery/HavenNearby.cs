@@ -88,7 +88,7 @@ class HavenNearby {
                     }
                 }
                 string path=Path.Combine(root,"router.json");
-                string data=new JavaScriptSerializer().Serialize(new {connected=gateways.Count>0,model=model});
+                string data=new JavaScriptSerializer().Serialize(new {connected=gateways.Count>0,model=model,gateways=new List<string>(gateways)});
                 File.WriteAllText(path+".tmp",data);
                 if(File.Exists(path))File.Replace(path+".tmp",path,null);else File.Move(path+".tmp",path);
             }catch(Exception){ /* Expire old results if the Windows service is unavailable. */ }

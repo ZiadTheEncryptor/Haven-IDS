@@ -123,3 +123,5 @@ Operator checks cover Wi-Fi discovery UI, Device traffic, direct lab navigation 
 Router tests use mocked Home Assistant calls and verify exact switch selection, restore, state mismatch and rejection of ordinary or insecure links. Never disconnect real clients during automated tests.
 
 Router setup regression covers admin and operator visibility, viewer exclusion and policy filtering. With disposable storage and a mocked hub, verify encrypted persistence, cross-workspace isolation, forget and zero control calls during setup.
+
+DG8045 guide tests cover missing, matching, mismatched and invalid local profiles. Never save live gateway policies during verification.
