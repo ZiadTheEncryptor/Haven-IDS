@@ -38,6 +38,19 @@ CASES = {
 }
 
 
+# Synthetic observations only. Keep curated teaching examples out of the benchmark.
+DEMOS = {
+    "Uniform UDP payloads · camera": ("camera", dict(rate=34, proto="UDP", sizes=[1024]*10)),
+    "Telemetry surge · light": ("light", dict(rate=28, sizes=[90]*10)),
+    "Rejected command · plug": ("plug", dict(rate=7, denied=True, sizes=[160]*10)),
+    "Abnormal video burst · camera": ("camera", dict(rate=115, proto="UDP", sizes=[850]*10)),
+    "Suspicious command payload · plug": ("plug", dict(rate=7, denied=True, proto="UDP", sizes=[512]*10)),
+    "Login failure spike · light": ("light", dict(rate=25, failures=9, sizes=[90]*10)),
+    "Multi-signal flood · camera": ("camera", dict(rate=1200, proto="UDP", sizes=[90]*10)),
+}
+LAB_CASES = CASES | DEMOS
+
+
 PERSONAL_CASES = {f"Traffic spike · {d}":(d,dict(rate=500)) for d in EXTRA}
 
 
@@ -58,7 +71,7 @@ def fixture(device, case="Normal", rng=random):
     fields = dict(device=device, source="192.0.2.1", rate=rate * rng.uniform(.85, 1.15),
                   sizes=[round(size * rng.uniform(.8, 1.2)) for _ in range(10)])
     if case != "Normal":
-        fields.update((CASES | PERSONAL_CASES)[case][1], source="192.0.2.50")
+        fields.update((LAB_CASES | PERSONAL_CASES)[case][1], source="192.0.2.50")
     return Flow(**fields)
 
 
@@ -93,7 +106,7 @@ def main():
             if not re.fullmatch("[a-f0-9]{32}",uid) or device not in DEVICES:
                 return
             if role=="scenario":
-                if (CASES | PERSONAL_CASES).get(case,(None,))[0]!=device:
+                if (LAB_CASES | PERSONAL_CASES).get(case,(None,))[0]!=device:
                     return
             elif case!="Normal" or role not in ("personal",device):
                 return

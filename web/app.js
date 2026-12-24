@@ -637,6 +637,8 @@ function checkRun(s){
   runWatch.event=e
   $('trafficDevice').value=e.device
   $('scenarioText').textContent=e.label+' · '+e.flow.rate.toFixed(1)+' packets/s · '+(e.title?e.severity+' alert #'+e.id:e.handled?'Alert #'+e.id+' · '+e.handled+' · See Response log':'No alert raised')
+  const evidence=[e.result.rule&&'Signature',e.result.behavior&&'Behavior',e.result.ML&&'ML (RF + XGBoost)'].filter(Boolean)
+  if(evidence.length)$('scenarioText').textContent+=' · Detected by '+evidence.join(' + ')
   $('scenarioReview').hidden=!e.title
   $('scenarioReview').onclick=()=>reviewAlert(e)
 }
@@ -778,7 +780,14 @@ function render(s){
   }
   $('simulate').hidden=s.role==='viewer'||!s.cases.length
   if(JSON.stringify([...$('case').options].map(o=>o.value))!==JSON.stringify(s.cases)){
-    $('case').replaceChildren(...s.cases.map(k=>new Option(k,k)))
+    const groups=[]
+    for(const demo of [false,true]){
+      const group=document.createElement('optgroup')
+      group.label=demo?'Detector demonstrations':'Lab scenarios'
+      for(const name of s.cases)if((s.demos||[]).includes(name)===demo)group.append(new Option(name,name))
+      if(group.children.length)groups.push(group)
+    }
+    $('case').replaceChildren(...groups)
   }
   $('kpis').innerHTML=[['Home risk',s.risk+' / 100'],['Observations',s.total],['Alerts',s.count]].map(([name,n],i)=>
     '<div class="card">'+icon(['risk','traffic','alerts'][i])+'<span>'+name+'</span><div class="number">'+n+'</div></div>').join('')
@@ -824,6 +833,7 @@ function render(s){
     s.responseCount+(s.responseCount===1?' alert':' alerts')+' · latest responses'
   $('actions').innerHTML=s.actions.map(a=>`<div class="row"><div><b>${a.device} · ${a.state==="active"?"restored":a.state}</b>
     <p>${time(a.ts)} · #${a.alert} · <span class="${a.severity}">${a.severity}</span> · ${a.title} · ${a.actor}</p>
+    ${a.detectors?.length?'<p>Alert detected by '+a.detectors.join(' + ')+'</p>':''}
     ${a.drop_count?`<p><b>${a.drop_count} blocked sample${a.drop_count===1?'':'s'}</b> · ${time(a.last_drop)}<br>Latest detector evidence · ${a.last_reason}</p>`:''}</div><i></i>
     <span class="${a.current}">Now ${a.current}</span>
     ${s.role==='viewer'?'':'<button data-edit="'+a.id+'">Change response</button>'}

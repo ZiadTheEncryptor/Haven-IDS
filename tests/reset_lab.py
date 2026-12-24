@@ -98,5 +98,19 @@ with sync_playwright() as pw:
         p.evaluate("()=>api('run?case='+encodeURIComponent('DoS · camera'),{})")
         assert p.evaluate("async()=> (await api('state')).count")>0
         assert p.evaluate("async()=> (await api('state')).risk>0")
+        p.evaluate("()=>refresh()")
+        demos=p.evaluate("state.demos")
+        assert len(demos)==7
+        expect(p.locator('#case optgroup[label="Detector demonstrations"] option')).to_have_count(7)
+        for case,expected in zip(demos,["M","B","S","BM","SM","SB","SBM"]):
+            run="name=>api('run?case='+encodeURIComponent(name),{})"
+            p.evaluate(run,case)
+            alert=p.evaluate("async()=> (await api('state')).alerts[0]")
+            p.evaluate("id=>api('response/'+id+'?state=blocked',{})",alert["id"])
+            reason=p.evaluate(run,case)["reason"]
+            actual="".join(k for k,name in zip("SBM",["Signature","Behavior","ML"]) if name in reason)
+            assert actual==expected,(case,reason)
+            p.evaluate("a=>api('device/restore?device='+a.device+'&alert='+a.id,{})",alert)
+            print(case,reason)
         print("Reset, cancellation, isolation and replay passed")
     b.close()

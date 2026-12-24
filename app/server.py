@@ -24,7 +24,7 @@ from pydantic import SecretStr, BaseModel, Field
 
 from . import security, services, workspaces
 from .detection import Engine
-from .lab import connect, CASES, PERSONAL_CASES, DeviceKind, DEVICES
+from .lab import connect, CASES, LAB_CASES, DEMOS, PERSONAL_CASES, DeviceKind, DEVICES
 from .store import Store
 
 ROOT = os.getenv("STATE_DIR","/state")
@@ -729,9 +729,9 @@ def state(q: str=Query("",max_length=100), level: str="", before: int=0, page: i
     devices=space.policy()
     with space.db() as db:
         identity=db.execute("select username from docker_identity").fetchone()
-    choices=CASES | PERSONAL_CASES if space.private else CASES
+    choices=CASES | PERSONAL_CASES if space.private else LAB_CASES
     cases=[case for case,(device,_) in choices.items() if device in devices]
-    return dict(**space.snapshot(q,level,before,page,response_page,since,until,danger,action,oldest,response_query),role=security.role(account),name=account,spaceId=space_id,spaces=custom,personal=space.private,accountEmail=email[0] if email else None,emailVerified=active,channels=channels.state(account),securityEmail=alerts_enabled,mailReady=configured,cases=cases,dockerId=identity[0] if identity else None,kinds={k:v[0] for k,v in DEVICES.items()},capture=fleet.view(space),sensors=connected_sensors(space,role),router=wifi.router_info() if role!="viewer" else None,
+    return dict(**space.snapshot(q,level,before,page,response_page,since,until,danger,action,oldest,response_query),role=security.role(account),name=account,spaceId=space_id,spaces=custom,personal=space.private,accountEmail=email[0] if email else None,emailVerified=active,channels=channels.state(account),securityEmail=alerts_enabled,mailReady=configured,cases=cases,demos=[] if space.private else list(DEMOS),dockerId=identity[0] if identity else None,kinds={k:v[0] for k,v in DEVICES.items()},capture=fleet.view(space),sensors=connected_sensors(space,role),router=wifi.router_info() if role!="viewer" else None,
                 nearby=wifi.nearby() if role!="viewer" else [],
                 connected=app.state.client.is_connected() if not space.private else None)
 
@@ -752,7 +752,7 @@ def reset_discussion(data: LabReset, role=Depends(lab_admin)):
 
 @app.post("/api/run")
 async def run(case: str, role=Depends(lab_admin)):
-    choices=CASES | PERSONAL_CASES if security.role(role)=="user" else CASES
+    choices=CASES | PERSONAL_CASES if security.role(role)=="user" else LAB_CASES
     if case not in choices:
         raise HTTPException(422,"Unknown scenario")
     d = choices[case][0]

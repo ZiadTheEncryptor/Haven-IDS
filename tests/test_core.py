@@ -126,6 +126,19 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(len(self.s.snapshot()["devices"]),17)
         self.assertEqual(self.s.snapshot()["risk"],0)
 
+    def test_demo_verdicts(self):
+        from app.lab import DEMOS
+        self.assertEqual(len(DEMOS),7)
+        for label,(device,_) in DEMOS.items():
+            aid,_=self.send(device,label,label)
+            self.s.act(aid,"blocked","admin")
+            self.assertIs(self.send(device,label,label+" replay"),False)
+            row=self.s.snapshot(page=1)["actions"][0]
+            self.assertEqual(row["drop_count"],1)
+            for signal in ("Signature","Behavior","ML"):
+                self.assertEqual(signal in row["detectors"],signal in row["last_reason"])
+            self.s.restore_device(device,"admin",aid)
+
     def test_rules(self):
         for case,(d,_) in CASES.items():
             self.assertTrue(self.send(d,case,case))

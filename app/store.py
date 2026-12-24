@@ -2,7 +2,7 @@ import json
 import sqlite3
 import time
 from contextlib import contextmanager
-from .lab import DEVICES, CASES, PERSONAL_CASES, Flow
+from .lab import DEVICES, LAB_CASES, PERSONAL_CASES, Flow
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS response_policy(id INTEGER PRIMARY KEY CHECK(id=1),mode TEXT NOT NULL);
@@ -139,7 +139,7 @@ class Store:
     def ingest(self, uid, label, flow, connection=None):
         f = Flow.model_validate(flow)
         d = f.device
-        if label not in ("Normal","Unlabelled","Suspicious") and (CASES | PERSONAL_CASES)[label][0] != d:
+        if label not in ("Normal","Unlabelled","Suspicious") and (LAB_CASES | PERSONAL_CASES)[label][0] != d:
             raise ValueError("wrong device")
         now = time.time()
         if connection is None:
@@ -256,8 +256,12 @@ class Store:
                 (select reason from drops b where b.alert=x.alert order by ts desc limit 1) as last_reason,
                 (select max(ts) from drops b where b.alert=x.alert) as last_drop,d.state as current,
                 (select h.alert from actions h where h.device=x.device order by h.id desc limit 1) as controlling,
-                a.title,a.severity"""+
+                a.title,a.severity,(select result from events where id=x.alert) as evidence"""+
                 history+order+" limit ? offset ?",params+(5 if page is not None else 20,(rp-1)*5))]
+            for action_row in actions:
+                verdict = json.loads(action_row.pop("evidence"))
+                action_row["detectors"] = [name for name,key in
+                    (("Signature","rule"),("Behavior","behavior"),("ML","ML")) if verdict.get(key)]
             events = [dict(r) for r in db.execute("""select e.*,a.title,a.technique,a.severity,a.notification,
                 (select x.state from actions x where x.alert=e.id order by x.id desc limit 1) as handled from events e left join alerts a on a.id=e.id and not exists(select 1 from actions where alert=e.id) order by e.id desc limit 60""")]
             for row in events + alerts:

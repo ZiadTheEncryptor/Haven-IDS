@@ -25,7 +25,7 @@ As admin, select **Discussion lab**, click **Reset lab** beside it then type **R
 1. **Observe** the camera, light and plug returning UDP samples on the private Docker network.
 2. **Simulate** a camera traffic spike in *Traffic & alerts*. Haven adds a labelled observation inside the lab.
 3. **Investigate** the alert using the matched rule, device baseline and model scores.
-4. **Respond** by isolating the simulated camera. Open *Home → Device inventory → Restore device* to restore it. History keeps the earlier decision.
+4. **Respond** by isolating the simulated camera. Open *Response log → Change response → Restore* to restore it. History keeps the earlier decision.
 
 ![Alert review in a disposable demonstration account](showcase/alert-preview.png)
 
@@ -127,10 +127,24 @@ Use `docker compose down` to keep the lab off across restarts. This removes the 
 
 1. Allow four seconds for device heartbeats. Show the three cards, baseline rates, simulated findings, home risk and live chart.
 2. Run **DoS · camera**. A single labelled observation represents the incident. Review the newest High alert, Suricata result, ATT&CK reference, model probabilities and baseline deviation.
-3. Select **Explain alert**, then **Isolate**. Watch the camera timestamp stop while other devices continue. Open **Home → Device inventory → Restore device**. Show the action log.
+3. Select **Explain alert**, then **Isolate**. Watch the camera timestamp stop while other devices continue. Open **Response log → Change response → Restore**. Show the action log.
 4. Run **Unauthorized MQTT**. Choose Block and replay. Hybrid detection drops the flagged sample. Restore via Response log → Change response to generate alerts again.
 5. Search by device or technique, change severity, export PDF and Labels. Use Evaluation to compare methods and switch to CICIoT2023. Explain why the controlled fixtures favor the rules and why public results differ.
-6. Show the three Grafana panels. Use [the recorded demonstration](showcase/walkthrough.webm) as a backup.
+6. In **Detector demonstrations**, start with an active device and manual response mode. Run one case, review its detector evidence, choose Block and replay. Compare the original decision with the dropped sample in Response log → History. Restore before moving to the next case.
+
+| Simulated observation | Expected signal with the default baseline |
+| --- | --- |
+| Uniform UDP payloads · camera | Both ML models at a normal rate |
+| Telemetry surge · light | Behavior |
+| Rejected command · plug | Signature |
+| Abnormal video burst · camera | Behavior + ML |
+| Suspicious command payload · plug | Signature + ML |
+| Login failure spike · light | Signature + behavior |
+| Multi-signal flood · camera | All three |
+
+These seven synthetic examples illustrate detector combinations. Each sends one summary, with no real attack. The models and device baseline determine the verdict. An anomaly alone does not prove compromise. The original eight cases still define the benchmark.
+
+7. Show the three Grafana panels. Use [the recorded demonstration](showcase/walkthrough.webm) as a backup.
 
 ## Architecture
 
@@ -282,5 +296,5 @@ Login allows 15 attempts per account per ten minutes, resetting the account coun
 
 - In Settings, expand Verify email to see how verification enables password resets. Verified users can opt in to [high severity email notifications](MAIL.md).
 - On Traffic & alerts, choose the high severity response for the selected workspace. The default is manual unless the discussion lab has AUTO_ISOLATE enabled. Automatic blocking and isolation apply to new lab scenarios. CSV imports remain reviewable and never alter device policy automatically.
-- Device inventory distinguishes static lab findings from warning patterns in the most recent 60 stored observations for each device. These checks review metadata and do not inspect firmware or probe physical devices. The PDF summarizes risk, next steps, up to 30 open alerts by priority, five recent responses and a separate synthetic test summary. Detailed assessments remain in Device inventory.
+- Device inventory distinguishes static lab findings from warning patterns in the most recent 60 stored observations for each device. These checks review metadata and do not inspect firmware or probe physical devices. The PDF summarizes risk, next steps, up to 30 alerts to review by priority, five recent responses and a separate synthetic test summary. Detailed assessments remain in Device inventory.
 - Explain alert summarizes the actual model scores and baseline deviation locally. Gemini is optional per operator when provisioned. Search Response log by device, alert, technique or actor. The dashboard keeps handled alerts out of the pending queue.

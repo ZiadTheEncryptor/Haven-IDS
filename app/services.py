@@ -95,7 +95,7 @@ def report(state, evaluation):
     def clock(ts):
         return datetime.fromtimestamp(ts,timezone.utc).strftime("%d %b %H:%M")
     frame("Security overview")
-    for i,(name,num) in enumerate([("Home risk",f"{state['risk']} / 100"),("Open alerts",state["matched"]),
+    for i,(name,num) in enumerate([("Home risk",f"{state['risk']} / 100"),("Alerts to review",state["matched"]),
                                    ("Handled alerts",state["responseCount"]),("Samples saved",state["total"])]):
         x=34+134*i
         box(x,663,125,61,pale)
@@ -106,12 +106,12 @@ def report(state, evaluation):
     actions=state["actions"]
     box(34,598,527,52,ink)
     text(46,630,"NEXT STEP",9,"#81E0D2",True)
-    tip = "No open alerts. Review device restrictions before restoring access."
+    tip = "No alerts need review. Review device restrictions before restoring access."
     if alerts:
         a=alerts[0]
         tip=f"Review #{a['id']} on {a['device']} in Traffic & alerts. Check whether this activity was expected."
     elif not any(d["status"] in ("blocked","isolated") for d in devices):
-        tip="No open alerts. Check that devices are online and sending readings."
+        tip="No alerts need review. Check that devices are online and sending readings."
     text(46,611,tip,11,"#FFFFFF",False,500)
     def device(d,y):
         text(44,y,d["name"],11,ink,True,150)
@@ -143,7 +143,7 @@ def report(state, evaluation):
         if not rows:
             text(44,y-25,"Nothing recorded yet.",10,muted)
     section("Devices by risk",devices,device,570,3)
-    section("Open alerts by priority",alerts,alert,450,5)
+    section("Alerts to review by priority",alerts,alert,450,5)
     text(34,302,"Rule = known pattern     /     Rate = unusual traffic     /     ML = both models agreed",9,muted)
     section("Recent responses",actions,action,270,5)
     text(34,118,"See Response log > History for the reason behind each blocked sample.",10,muted)
@@ -154,11 +154,11 @@ def report(state, evaluation):
         text(44,68,f"Detected {m['TP']} of {m['TP']+m['FN']} simulated attacks. False alarms on {m['FP']} of {m['TN']+m['FP']} normal samples.",10)
     else:
         text(44,75,"Review lab responses before taking action on a real device.",10,teal,True)
-    for title,rows,draw in [("More devices",devices[3:],device),("More open alerts",alerts[5:],alert)]:
+    for title,rows,draw in [("More devices",devices[3:],device),("More alerts to review",alerts[5:],alert)]:
         for i in range(0,len(rows),25):
             c.showPage()
             frame(title)
-            section("Risk order" if draw==device else "Priority order   /   Up to 30 open alerts",rows[i:],draw,703,25)
+            section("Risk order" if draw==device else "Priority order   /   Up to 30 alerts to review",rows[i:],draw,703,25)
     c.save()
     return buf.getvalue()
 
