@@ -70,26 +70,29 @@ def dashboard(q, space, sensors, previous="", viewer=False, live_only=False):
         highest=max(scores.values())
         home=round(sum(scores.values())/len(scores))
         unhandled=db.execute("select count(*) from alerts a where not exists(select 1 from actions where alert=a.id)").fetchone()[0]
-        intro=(f"خطورة البيت {home}/100 · تنبيهات محتاجة مراجعة {unhandled}\nآخر ساعة، شامل التنبيهات اللي اتعالجت. " if ar else
-               f"Home risk {home}/100 · {unhandled} alerts to review\nLast hour including handled alerts. ")
-        intro+=("عالي 30، متوسط 15، منخفض 5. " if ar else "High adds 30, Medium 15, Low 5. ")
-        if items:
-            intro+=("الأجهزة الحية خارج الحساب. " if ar else "Live readings excluded. ")
+        if match(r"home risk|خطورة البيت|ريسك البيت") and not match(r"why|ليه|explain"):
+            return reply(f"خطورة البيت {home}/100." if ar else f"Home risk is {home}/100.")
+        if match(r"alert|تنبيه|تنبيهات") and match(r"how many|count|كام|عدد"):
+            return reply(f"عندك {unhandled} تنبيهات للمراجعة." if ar else f"Alerts to review · {unhandled}")
+        rank=match(RANK)
+        intro=""
         named=[d for d in scores if match(DEVICE.get(d,re.escape(d)))]
-        if not highest:
-            intro+=("مفيش جهاز أعلى خطورة حاليًا." if ar else "No device stands out for risk.")
-        elif not named:
+        if rank and not highest:
+            return reply(("مفيش جهاز أعلى خطورة حاليًا." if ar else "No device stands out for risk."))
+        elif rank and not named:
             intro+=("الأعلى " if ar else "Highest risk · ")+", ".join(d for d in scores if scores[d]==highest)
-        lines=[intro]
+        lines=[intro] if intro else []
         focus=[r for r in rows if r["device"] in named] if named else [r for r in rows if scores[r["device"]]==highest]
         for r in sorted(rows,key=lambda r:-scores[r["device"]]):
             d=r["device"]
-            if named and d not in named:
+            if (named and d not in named) or (rank and r not in focus):
                 continue
-            titles=db.execute("""select title,count(*) from alerts where device=? and ts>?
+            titles=db.execute("""select title,count(*) from alerts where severity!='Manual' and device=? and ts>?
                 group by title order by count(*) desc,title limit 3""",(d,since))
             reasons=", ".join(f"{t} ×{n}" for t,n in titles)
             lines.append(f"{d} · {scores[d]}/100 · {r['state']}\nHigh {r['h']} / Medium {r['m']} / Low {r['l']}"+("\n"+reasons if reasons else ""))
+    if not match(r"what (should|can)|recommend|how to|أتعامل|اتعامل|أعمل|اعمل|تصرف|نصيحة|next|action"):
+        return reply("\n".join(lines))
     if not viewer and any(r["state"]!="active" for r in focus):
         lines.append("الجهاز عليه تقييد بالفعل. راجع History في Response log. استخدم Change response لتعديل القرار أو Restore بعد التأكد إن السبب انتهى." if ar else
                      "A selected device is already restricted. Check History in Response log. Change response lets you adjust the restriction or restore access after verification.")
@@ -105,9 +108,13 @@ def local(data,role,facts):
     if re.search(r"more detail|in depth|تفصيل|قارن|compare|gemini please",q,re.I):
         return None
     if facts:
-        answer=roku.respond(data,role,facts,None)["answer"]
-        answer+="\n"+("راجع النشاط المتوقع ووقت التنبيه قبل اتخاذ إجراء." if ar else "Check expected activity and the alert time before acting.")
-        return reply(answer)
+        if re.search("check|اعمل|أعمل|اتعامل|أتعامل",q,re.I):
+            return reply("قارن وقت التنبيه بنشاط الجهاز المتوقع، وراجع الترافيك قبل تقييد الجهاز." if ar else
+                         "Compare the alert time with planned activity and check the device traffic before restricting it.")
+        if re.search("block|isolate|restore|بلوك|عزل",q,re.I):
+            return roku.respond(data,role,None,None)
+        signals=" + ".join(label for label,k in (("Signature","signature"),("Behavior","behavior"),("ML","ml")) if facts[k])
+        return reply(f"{facts['category']} · {facts['severity']}\n{signals}\nRandom Forest {facts['RF']}% · XGBoost {facts['XGB']}%")
     if re.search(r"false positive|false alarm|إنذار كاذب|انذار كاذب",q,re.I):
         return reply("الإنذار الكاذب نشاط سليم اتصنف بالخطأ. قارن الوقت بالنشاط المتوقع. الارتفاع المعتدل في TCP بدون مؤشر تاني محتاج عينة تأكيد خلال 30 ثانية." if ar else
                      "A false positive flags legitimate activity. Compare the time with expected device activity. A moderate, otherwise clean TCP increase needs confirmation within 30 seconds.")
@@ -117,12 +124,12 @@ def local(data,role,facts):
     if role=="user" and re.search(r"block|isolate|restore|حظر|بلوك|عزل",q,re.I):
         return reply("Block readings بيوقف جمع القراءات بس. التحكم الفعلي محتاج ربط سياسة مخصصة من Settings ثم Router connection. راجع الجهاز قبل أي تغيير." if ar else
                      "Block readings only pauses collection. Actual network controls require a dedicated policy in Settings → Router connection. Verify the target before acting.")
-    if re.search(r"manual|scenario|simulation|سيناريو|محاكاة|يدوي",q,re.I):
+    if re.search(r"auto response|manual|scenario|simulation|سيناريو|محاكاة|يدوي|تلقائي",q,re.I):
         if role!="admin":
             return reply("المحاكاة متاحة للأدمن فقط." if ar else "Simulations are available to the admin only.")
-        return reply("من Discussion lab افتح Traffic & alerts. اختار Ask me first ثم Manual response drills وجهاز نشط. شغّل السيناريو وراجع التنبيه قبل Block أو Isolate." if ar else
-                     "In Discussion lab open Traffic & alerts. Choose Ask me first and a Manual response drill on an active device. Run it, review the alert and decide between Block and Isolate.")
+        return reply("في Traffic & alerts اختار Auto response. مع Ask me first القرار ليك، وBlock أو Isolate بيتنفّذ تلقائيًا لأي كشف. السيناريوهات الجديدة في Attack simulations." if ar else
+                     "In Traffic & alerts, choose Auto response. Ask me first leaves decisions to you. Block or Isolate applies to every detected scenario. Find the new cases in Attack simulations.")
     if re.search(r"^(hi|hello|hey|أهلا|اهلا|سلام|مرحبا)[! .]*$",q,re.I):
-        return reply("أهلاً، اسألني عن أخطر جهاز عندك أو عن استخدام Haven." if ar else "Hi! Ask me which device needs attention or how Haven works.")
+        return reply("أهلاً!" if ar else "Hi!")
     if any(re.search(pattern,q,re.I) for pattern,_,_ in roku.FAQ):
         return roku.respond(data,role,None,None)

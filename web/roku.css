@@ -1,6 +1,12 @@
 #roku{position:fixed;right:18px;bottom:max(18px,env(safe-area-inset-bottom));z-index:30;color:var(--ink);font:14px/1.45 var(--font)}
 #rokuLaunch,#rokuSend{background:var(--mint);color:var(--on);border:none;border-radius:30px;display:flex;align-items:center;justify-content:center}
-#rokuLaunch{gap:8px;min-height:48px;padding:8px 18px;box-shadow:0 5px 22px var(--shade)}
+#rokuLaunch{gap:6px;min-height:54px;padding:4px 17px 4px 6px;box-shadow:0 6px 20px #020c1840;background:#103836;color:#edfff9;border:1px solid #56dfc0;font-size:16px}
+.rokuFace{flex:none;transform-origin:50% 80%}
+.rokuTop .rokuFace{width:36px;height:39px}
+@keyframes rokuLaugh{0%,100%{transform:rotate(0)}40%{transform:translateY(-3px) rotate(-8deg)}75%{transform:rotate(6deg)}}
+@media(prefers-reduced-motion:no-preference){
+ #rokuLaunch:is(:hover,:focus-visible) .rokuFace,#rokuPanel:not([hidden]) .rokuFace{animation:rokuLaugh .48s ease-in-out 2}
+}
 #rokuPanel{width:min(390px,calc(100vw - 36px));height:min(565px,calc(100dvh - 42px));display:flex;flex-direction:column;overflow:auto;background:var(--panel);border:1px solid var(--edge);border-radius:19px;box-shadow:0 12px 45px #0004}
 .rokuTop,#rokuForm,#rokuIdeas{display:flex;align-items:center;gap:7px;padding:12px 15px}
 .rokuTop{background:var(--tint);border-bottom:1px solid var(--line);font-size:12px}

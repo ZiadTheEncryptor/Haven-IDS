@@ -9,7 +9,7 @@ Windows PowerShell, Docker Desktop Linux engine, Compose v5.8.1. The original Bo
 | Compose config, build, up and recreate | Eight running services, healthy API | Passed, persisted history after recreate |
 | Normal observations | Three devices, initial risk 0, no alerts | Passed |
 | Eight fixture variants | Correct family and technique for every observation | Passed via Suricata and dashboard |
-| Automatic response | High isolates and restore resumes writes | Passed with temporary SQLite |
+| Automatic response | Block and Isolate cover Low, Medium and High. Review of an unflagged test event adds zero risk | Passed with temporary SQLite |
 | Manual block and duplicate | Clean samples accepted, hybrid positives dropped, no duplicate writes | Passed |
 | Metrics | Known confusion matrix and zero denominator handled | Passed |
 | Notification and AI adapters | Disabled, successful and timeout paths | Passed with simulated HTTP responses |
@@ -37,7 +37,7 @@ The last command replaces the demonstration exports. The six unit tests use temp
 
 ## Synthetic benchmark
 
-The seven curated Attack simulations and three Manual response drills are excluded from these metrics. The disposable browser test runs all seven through the scenario service, applies Block, checks the replay evidence and restores the device. Unit tests compare stored detector evidence with the drop reason.
+The ten curated Attack simulations are excluded from these metrics. The disposable browser test runs all seven through the scenario service, applies Block, checks the replay evidence and restores the device. Unit tests compare stored detector evidence with the drop reason.
 
 48 normal controls including three legitimate bursts, 12 positive observations per scenario, 144 total. The same controls are reused for each per-scenario breakdown. TP counts flagged positives, TN accepted normals, FP flagged normals and FN missed positives. Precision = TP/(TP+FP), recall = TP/(TP+FN), F1 = 2TP/(2TP+FP+FN), FPR = FP/(FP+TN). Empty denominators return zero.
 
@@ -130,4 +130,4 @@ Router inventory tests distinguish trackers from dedicated policies. Chromium ch
 
 Router setup tests check four guidance stages, the Gemini prompt with a mock, operator and admin buttons, and removal of setup footnotes. Check Windows discovery with an unavailable access point model as well as valid and truncated cached WPS metadata.
 
-Roku tests cover local answers, selected alert evidence, clearing chat, narrow screens, operator denial of lab context, provider payload minimization and common private text patterns. The disposable browser test also checks empty operator data, scoped risk ranking, three manual drill verdicts, response choices, policy rejection and theme isolation between an operator and admin, and denies persistent viewer theme changes.
+Roku tests cover local answers, selected alert evidence, clearing chat, narrow screens, operator denial of lab context, provider payload minimization and common private text patterns. The disposable browser test also checks empty operator data, scoped risk ranking, three additional simulation verdicts, manual decisions and automatic responses across severities and theme isolation between an operator and admin, and denies persistent viewer theme changes.

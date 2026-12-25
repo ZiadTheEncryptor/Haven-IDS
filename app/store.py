@@ -128,7 +128,15 @@ class Store:
             db.execute("begin immediate")
             row = db.execute("select device from alerts where id=?", (alert,)).fetchone()
             if not row:
-                raise LookupError
+                # Attach the explicit decision to the event for History and Restore.
+                # Manual records never count as detections or contribute risk.
+                row=db.execute("select device,label,result,ts from events where id=?",(alert,)).fetchone()
+                if (not row or actor!="admin" or self.response_mode(db)!="manual"
+                        or (row["label"] not in LAB_CASES and row["label"] not in PERSONAL_CASES)
+                        or json.loads(row["result"])["hybrid"]):
+                    raise LookupError
+                db.execute("insert into alerts values(?,?,?,?,?,?,?)",
+                           (alert,row["device"],row["ts"],"Manual review","Manual","Unmapped","disabled"))
             self.change(db, alert, row[0], actor, state)
 
     @staticmethod
@@ -188,10 +196,9 @@ class Store:
                 db.alerts.append((aid,uid,result["severity"],title))
                 if result["severity"] == "High":
                     db.high.append((aid,uid,now))
-                    mode=self.response_mode(db)
-                    # Historical CSV observations should never interrupt an import.
-                    if mode!="manual" and label not in ("Suspicious","Unlabelled","Normal"):
-                        self.change(db,aid,d,"automatic",mode)
+                mode=self.response_mode(db)
+                if mode!="manual" and (label in LAB_CASES or label in PERSONAL_CASES):
+                    self.change(db,aid,d,"automatic",mode)
                 return aid, f'{result["severity"]} | {DEVICES[d][0]} | {title} | {result["technique"]}'
 
     def snapshot(self, query="", level="", before=0, page=None, response_page=1,
@@ -205,7 +212,7 @@ class Store:
                 if self.private:
                     name, ip, findings = (name if d not in ("camera","light","plug") else d.title()), "Docker" if virtual else "CSV", []
                 points = db.execute("""select coalesce(sum(case severity when 'High' then 30
-                    when 'Medium' then 15 else 5 end),0) from alerts where device=? and ts>?""",
+                    when 'Medium' then 15 when 'Low' then 5 else 0 end),0) from alerts where device=? and ts>?""",
                     (d,time.time()-3600)).fetchone()[0]
                 status = "offline" if row["state"] == "active" and time.time()-row["seen"]>15 else row["state"]
                 if self.private and not virtual and row["state"]=="active":
@@ -216,7 +223,7 @@ class Store:
                 devices.append(dict(assessment=self.assess(db,d),device=d,name=name,ip=ip,findings=findings,status=status,
                                     seen=row["seen"],rate=round(sum(baseline)/len(baseline),1),
                                     risk=min(100,points)))
-            filters = """ from alerts a where (?=0 or a.id<?) and (?='' or a.severity=?)
+            filters = """ from alerts a where a.severity!='Manual' and (?=0 or a.id<?) and (?='' or a.severity=?)
                 and (a.device||' '||title||' '||technique||' '||a.id) like ?"""
             args = (before,before,level,level,"%"+query+"%")
             if page is not None:
@@ -272,5 +279,5 @@ class Store:
             return dict(devices=devices,alerts=alerts,events=events,auto=mode!="manual",responseMode=mode,
                         risk=round(sum(d["risk"] for d in devices)/max(1,len(devices))),
                         total=db.execute("select count(*) from events").fetchone()[0],
-                        count=db.execute("select count(*) from alerts").fetchone()[0],
+                        count=db.execute("select count(*) from alerts where severity!='Manual'").fetchone()[0],
                         actions=actions,responseCount=count,page=current,pages=pages,matched=matched,responsePage=rp,responsePages=rpages)

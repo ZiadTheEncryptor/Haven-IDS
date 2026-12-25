@@ -184,6 +184,32 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(self.s.snapshot(page=1,danger=other)["responseCount"],0)
         self.assertTrue(self.send("plug","Unauthorized MQTT","new-event"))
 
+    def test_all_severities_auto(self):
+        from app.lab import DEMOS
+        for i,label in enumerate(list(DEMOS)[:3]+[list(DEMOS)[-1]]):
+            device=DEMOS[label][0]
+            for mode in ("blocked","isolated"):
+                self.s.set_response_mode(mode)
+                aid,_=self.send(device,label,mode+str(i))
+                self.assertEqual(self.s.policy()[device],mode)
+                self.assertEqual(self.s.snapshot(page=1)["actions"][0]["actor"],"automatic")
+                self.s.restore_device(device,"admin",aid)
+        self.assertIsNone(self.send("camera",uid="heartbeat"))
+        self.assertEqual(self.s.policy()["camera"],"active")
+
+    def test_review_without_detection(self):
+        case="DoS · camera"
+        with patch.object(self.engine,"detect",return_value=dict(hybrid=False,ML=False,behavior=False,rule="",severity="Normal")):
+            self.send("camera",case)
+            self.send("camera",uid="normal")
+        self.s.act(1,"isolated","admin")
+        view=self.s.snapshot(page=1)
+        self.assertEqual((view["count"],view["risk"],view["matched"]),(0,0,0))
+        self.assertEqual(view["actions"][0]["severity"],"Manual")
+        self.s.restore_device("camera","admin",1)
+        with self.assertRaises(LookupError):
+            self.s.act(2,"blocked","admin")
+
     def test_policy_and_assessment(self):
         sent=[]
         self.s.on_high=lambda *event:sent.append(event)

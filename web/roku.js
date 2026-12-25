@@ -29,7 +29,13 @@ const roku = (() => {
     el('Context').textContent=id?'Alert #'+id+' · New chat clears this context':''
     const prompts=id?['Explain this alert','Why this severity?','What should I check?']:['Riskiest device?','My devices','How does Haven work?']
     el('Ideas').querySelectorAll('button').forEach((b,i)=>b.textContent=prompts[i])
-    message('Roku',id?'Ask about this alert, its severity or the next safe step.':'Hi, I’m Roku. Ask me about Haven, your devices or an alert. I can explain actions but can’t change anything.')
+    if(id)message('Roku','What would you like to check about this alert?')
+    else{
+      const hint=document.createElement('div')
+      hint.id='rokuHint'
+      hint.textContent='Ask about your devices, alerts or settings.'
+      el('Log').append(hint)
+    }
   }
   function note(){
     el('Note').textContent=enabled?'Local first · Gemini may receive complex questions and selected alert summaries. Keep private details out.':'Local answers · Gemini unavailable.'
@@ -56,6 +62,7 @@ const roku = (() => {
     if(!question||busy)return
     const current=generation
     el('Input').value=''
+    el('Hint')?.remove()
     message('You',question,true)
     const thinking=message('Roku','Thinking…')
     pending(true)
@@ -64,7 +71,7 @@ const roku = (() => {
       if(generation!==current)return
       thinking.remove()
       previous=result.source==='Dashboard'?question:''
-      message('Roku · '+result.source,result.answer)
+      message('Roku',result.answer)
     }catch(err){
       if(generation===current){thinking.remove();message('Roku',err.message)}
     }finally{if(generation===current)pending(false)}

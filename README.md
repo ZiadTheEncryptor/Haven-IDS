@@ -144,7 +144,7 @@ Use `docker compose down` to keep the lab off across restarts. This removes the 
 
 These seven synthetic examples illustrate detector combinations. Each sends one summary, with no real attack. The models and device baseline determine the verdict. An anomaly alone does not prove compromise. The original eight cases still define the benchmark.
 
-Manual response drills add three Discussion lab examples, bringing the total to 18. Choose Ask me first and use an active device. Restore an existing restriction only after reviewing it. Run Camera stream overload, Repeated login failures or Rejected command burst. Inspect the signature, behavior and model votes, then select Block or Isolate from Review. These examples use normal detection and do not override automatic policies. They are outside the benchmark.
+Attack simulations also includes three additional examples, bringing the total to 18. Choose Ask me first and use an active device. Restore an existing restriction only after reviewing it. Run Camera stream overload, Repeated login failures or Rejected command burst. Inspect the signature, behavior and model votes, then select Block or Isolate from Review. All ten Attack simulations follow the same Auto response policy. They are outside the benchmark.
 
 7. Show the three Grafana panels. Use [the recorded demonstration](showcase/walkthrough.webm) as a backup.
 
@@ -177,7 +177,7 @@ Choose **Create account** on the login page to create a private user workspace. 
 
 Refreshing the page preserves sign-in. New tabs require login. Only a reload reuses the random selector from sessionStorage for the secure HttpOnly cookie. Sign out clears both. The server enforces a two-hour expiration. Local Docker simulations continue while signed out. Link Docker Hub optionally verifies a Docker ID with a read-only personal access token at https://hub.docker.com/v2/auth/token. Only the ID persists. Unlink clears that ID. Images and containers stay on the local Docker host. Use 2–32 packet sizes separated by semicolons, a rate above zero up to 5000 packets/s, and optional Normal or Suspicious labels. Limits are 500 rows and 200 KB. Explanations follow the operator’s AI preference. Personal evaluations cover labelled records, including simulations. Registered accounts persist in SQLite as individual salts and scrypt hashes. The two built-in accounts still use .env.
 
-See [.env.example](.env.example). The five generated secrets are required. MQTT_PASSWORD authenticates the internal broker. METRICS_KEY authorizes the Prometheus scrape. AUTO_ISOLATE defaults to false. Set it to true for automatic isolation on High alerts. Every other decision requires approval.
+See [.env.example](.env.example). The five generated secrets are required. MQTT_PASSWORD authenticates the internal broker. METRICS_KEY authorizes the Prometheus scrape. AUTO_ISOLATE defaults to false. Set it to true to default to isolation for all detected lab scenarios regardless of severity.
 
 ### Notifications & AI
 
@@ -185,7 +185,7 @@ Settings lets each operator choose local explanations or Gemini, and a Telegram 
 
 ### Roku assistant
 
-Open Roku at the bottom right after signing in, or choose Review → Ask Roku on a lab alert. Ask in Arabic or English. New chat clears the selected alert and conversation. Switching workspaces, signing out or reloading also clears chat. Roku can explain but cannot change settings or operate devices.
+Open the smiling Roku shield at the bottom right after signing in, or choose Review → Ask Roku on a lab alert. Ask in Arabic or English. New chat clears the selected alert and conversation. Switching workspaces, signing out or reloading also clears chat. Roku can explain but cannot change settings or operate devices.
 
 Roku answers dashboard and common questions locally. Ask which device needs attention. Lab scores reflect the last hour including handled alerts. For live devices, connection warnings guide review without assigning a numeric risk. Unresolved questions automatically use Gemini when provisioned, independently of the Explain alert preference. Google receives the current question, role and optional alert category, severity, detector flags and model scores. Never enter secrets or personal information. Free-tier content may be used for training. Local answers also cover missing credentials, provider errors and the shared ten-second cooldown. The viewer uses local help only.
 
@@ -303,7 +303,7 @@ Login allows 15 attempts per account per ten minutes, resetting the account coun
 ### Monitoring and response controls
 
 - In Settings, expand Verify email to see how verification enables password resets. Verified users can opt in to [high severity email notifications](MAIL.md).
-- On Traffic & alerts, choose the high severity response for the selected workspace. The default is manual unless the discussion lab has AUTO_ISOLATE enabled. Automatic blocking and isolation apply to new lab scenarios. CSV imports remain reviewable and never alter device policy automatically.
+- On Traffic & alerts, choose Auto response for the selected workspace. The default is manual unless the discussion lab has AUTO_ISOLATE enabled. Block and Isolate apply to new detected scenarios at Low, Medium and High. Ask me first leaves every decision to the operator. When a scenario produces no alert, Review event allows a manual restriction with zero risk points. Switching modes leaves existing restrictions in place. CSV imports remain reviewable and never alter device policy automatically.
 - Device inventory distinguishes static lab findings from warning patterns in the most recent 60 stored observations for each device. These checks review metadata and do not inspect firmware or probe physical devices. The PDF summarizes risk, next steps, up to 30 alerts to review by priority, five recent responses and a separate synthetic test summary. Detailed assessments remain in Device inventory.
 - Explain alert summarizes the actual model scores and baseline deviation locally. Gemini is optional per operator when provisioned. Search Response log by device, alert, technique or actor. The dashboard keeps handled alerts out of the pending queue.
 

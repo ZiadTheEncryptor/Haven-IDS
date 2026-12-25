@@ -292,9 +292,9 @@
 <div class="grid" id="streams"></div>
 </div>
 <div data-page="traffic" hidden>
-<section id="policyControls" hidden><label for="highPolicy">High severity response</label>
-<select id="highPolicy"><option value="manual">Ask me first</option><option value="blocked">Block</option><option value="isolated">Isolate device</option></select>
-<small>New scenarios in this workspace only. CSV imports stay manual.</small></section>
+<section id="policyControls" hidden><label for="highPolicy">Auto response</label>
+<select id="highPolicy"><option value="manual">Ask me first</option><option value="blocked">Block</option><option value="isolated">Isolate</option></select>
+<small>Applies to detected scenarios at every severity. CSV imports stay manual.</small></section>
 <section id="simulate"><b>Simulation</b><select id="case" aria-label="Scenario"></select><button class="primary" id="run">Run scenario</button></section>
 <div id="scenarioResult" role="status" hidden><b id="scenarioText"></b><button id="scenarioReview" hidden>Review alert</button></div>
 <article>
@@ -323,9 +323,19 @@
 <footer>Haven / Smart Home IDS · Risk scores use lab traffic and imported flows only</footer>
 
 <div id="roku">
-<button id="rokuLaunch" aria-controls="rokuPanel" aria-expanded="false"><svg width="25" height="25" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4v4M7 23h14a4 4 0 0 0 4-4v-7a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v7a4 4 0 0 0 4 4Z"/><path d="M10 14v3m8-3v3"/><circle cx="14" cy="3" r="1"/></svg>Roku</button>
+<button id="rokuLaunch" aria-controls="rokuPanel" aria-expanded="false"><svg class="rokuFace" width="42" height="46" viewBox="0 0 48 52" aria-hidden="true">
+<path d="M24 3Q34 10 44 11V23Q44 40 24 49Q4 40 4 23V11Q14 10 24 3Z" fill="#103836" stroke="#60ebcb" stroke-width="3" stroke-linejoin="round"/>
+<path d="M10 15Q18 13 24 9L38 15" fill="none" stroke="#9af7da" stroke-opacity=".35" stroke-linecap="round"/>
+<g fill="none" stroke="#a4ffe2" stroke-width="3.2" stroke-linecap="round"><path d="M12 24q4-7 8 0m8 0q4-7 8 0"/></g>
+<g class="rokuSmile"><path d="M15 29Q24 32 33 29Q31 39 24 39T15 29" fill="#061c22"/><path d="M18 36Q24 32 30 36Q24 43 18 36Z" fill="#ff9b9f"/><path d="M15 29Q24 32 33 29" fill="none" stroke="#defef4" stroke-width="2" stroke-linecap="round"/></g>
+</svg>Roku</button>
 <div id="rokuPanel" role="region" aria-label="Roku assistant" hidden>
-<div class="rokuTop"><div><b>Roku</b><div>Haven assistant</div></div><button id="rokuClear">New chat</button><button id="rokuClose" aria-label="Close Roku">×</button></div>
+<div class="rokuTop"><svg class="rokuFace" width="42" height="46" viewBox="0 0 48 52" aria-hidden="true">
+<path d="M24 3Q34 10 44 11V23Q44 40 24 49Q4 40 4 23V11Q14 10 24 3Z" fill="#103836" stroke="#60ebcb" stroke-width="3" stroke-linejoin="round"/>
+<path d="M10 15Q18 13 24 9L38 15" fill="none" stroke="#9af7da" stroke-opacity=".35" stroke-linecap="round"/>
+<g fill="none" stroke="#a4ffe2" stroke-width="3.2" stroke-linecap="round"><path d="M12 24q4-7 8 0m8 0q4-7 8 0"/></g>
+<g class="rokuSmile"><path d="M15 29Q24 32 33 29Q31 39 24 39T15 29" fill="#061c22"/><path d="M18 36Q24 32 30 36Q24 43 18 36Z" fill="#ff9b9f"/><path d="M15 29Q24 32 33 29" fill="none" stroke="#defef4" stroke-width="2" stroke-linecap="round"/></g>
+</svg><div><b>Roku</b></div><button id="rokuClear">New chat</button><button id="rokuClose" aria-label="Close Roku">×</button></div>
 <div id="rokuContext" hidden></div>
 <div id="rokuLog" role="log" aria-live="polite"></div>
 <div id="rokuIdeas"><button>How does Haven work?</button><button>Risk scores</button><button>Connect devices</button></div>

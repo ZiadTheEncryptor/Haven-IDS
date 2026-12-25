@@ -744,7 +744,7 @@ def state(q: str=Query("",max_length=100), level: str="", before: int=0, page: i
         identity=db.execute("select username from docker_identity").fetchone()
     choices=CASES | PERSONAL_CASES if space.private else LAB_CASES
     cases=[case for case,(device,_) in choices.items() if device in devices]
-    return dict(**space.snapshot(q,level,before,page,response_page,since,until,danger,action,oldest,response_query),role=security.role(account),name=account,spaceId=space_id,spaces=custom,personal=space.private,accountEmail=email[0] if email else None,emailVerified=active,channels=channels.state(account),securityEmail=alerts_enabled,theme=theme,mailReady=configured,cases=cases,demos=[] if space.private else list(DEMOS),drills=[] if space.private else list(DRILLS),dockerId=identity[0] if identity else None,kinds={k:v[0] for k,v in DEVICES.items()},capture=fleet.view(space),sensors=connected_sensors(space,role),router=wifi.router_info() if role!="viewer" else None,
+    return dict(**space.snapshot(q,level,before,page,response_page,since,until,danger,action,oldest,response_query),role=security.role(account),name=account,spaceId=space_id,spaces=custom,personal=space.private,accountEmail=email[0] if email else None,emailVerified=active,channels=channels.state(account),securityEmail=alerts_enabled,theme=theme,mailReady=configured,cases=cases,demos=[] if space.private else list(DEMOS | DRILLS),dockerId=identity[0] if identity else None,kinds={k:v[0] for k,v in DEVICES.items()},capture=fleet.view(space),sensors=connected_sensors(space,role),router=wifi.router_info() if role!="viewer" else None,
                 nearby=wifi.nearby() if role!="viewer" else [],
                 connected=app.state.client.is_connected() if not space.private else None)
 
@@ -770,14 +770,8 @@ async def run(case: str, role=Depends(lab_admin)):
         raise HTTPException(422,"Unknown scenario")
     d = choices[case][0]
     space=workspace(role)
-    if case in DRILLS:
-        if role!="admin":
-            raise HTTPException(403,"Choose Discussion lab.")
-        with space.db() as db:
-            if space.response_mode(db)!="manual":
-                raise HTTPException(409,"Choose Ask me first before starting a manual drill.")
-        if space.policy().get(d)!="active":
-            raise HTTPException(409,"Restore this device in Response log → Change response before starting a new drill.")
+    if case in DRILLS and role!="admin":
+        raise HTTPException(403,"Choose Discussion lab.")
     if space.policy().get(d) not in (("active",) if space.private else ("active","blocked")):
         raise HTTPException(409,"Restore the device first")
     try:
@@ -836,7 +830,7 @@ def ask_roku(data:roku.Question,role=Depends(selected_space)):
             raise HTTPException(403,"Lab access required")
         with workspace(role).db() as db:
             row=db.execute("""select a.title,a.severity,e.result from alerts a
-                              join events e on a.id=e.id where a.id=?""",(data.alert,)).fetchone()
+                              join events e on a.id=e.id where a.severity!='Manual' and a.id=?""",(data.alert,)).fetchone()
         if not row:
             raise HTTPException(404,"Alert unavailable. Start a new chat.")
         facts=roku.evidence(row)
@@ -856,7 +850,7 @@ def ask_roku(data:roku.Question,role=Depends(selected_space)):
 @app.post("/api/explain/{aid}")
 def explain(aid:int, role=Depends(lab_reader)):
     with workspace(role).db() as db:
-        row = db.execute("select a.*,e.result,e.flow from alerts a join events e on a.id=e.id where a.id=?",(aid,)).fetchone()
+        row = db.execute("select a.*,e.result,e.flow from alerts a join events e on a.id=e.id where a.severity!='Manual' and a.id=?",(aid,)).fetchone()
         if not row:
             raise HTTPException(404,"Alert missing")
         owner=role.partition(":")[0]

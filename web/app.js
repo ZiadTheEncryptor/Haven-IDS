@@ -644,9 +644,18 @@ function checkRun(s){
   $('scenarioText').textContent=e.label+' · '+e.flow.rate.toFixed(1)+' packets/s · '+(e.title?e.severity+' alert #'+e.id:e.handled?'Alert #'+e.id+' · '+e.handled+' · See Response log':'No alert raised')
   const evidence=[e.result.rule&&'Signature',e.result.behavior&&'Behavior',e.result.ML&&'ML (RF + XGBoost)'].filter(Boolean)
   if(evidence.length)$('scenarioText').textContent+=' · Detected by '+evidence.join(' + ')
-  if(e.title&&s.drills?.includes(e.label))$('scenarioText').textContent+=' · Awaiting your decision. Review → Block or Isolate.'
-  $('scenarioReview').hidden=!e.title
-  $('scenarioReview').onclick=()=>reviewAlert(e)
+  const manual=s.responseMode==='manual'&&!e.handled
+  if(manual)$('scenarioText').textContent+=' · Awaiting your decision.'
+  $('scenarioReview').hidden=!manual&&!e.title
+  $('scenarioReview').textContent=e.title?'Review alert':'Review event'
+  $('scenarioReview').onclick=()=>{
+    if(e.title)return reviewAlert(e)
+    $('details').innerHTML=`<small>Event #${e.id}</small><h2>Manual review · ${e.device}</h2>
+      <p>No detector flagged this sample. Block filters future flagged samples. Isolate stops all lab traffic for this device.</p>
+      <section><button data-action="blocked">Block</button><button data-action="isolated">Isolate</button></section>`
+    bindResponse(e.id)
+    $('modal').showModal()
+  }
 }
 function plot(s){
   const pick=$('trafficDevice'), key=JSON.stringify(s.devices.map(d=>d.device))
@@ -789,11 +798,11 @@ function render(s){
   $('simulate').hidden=s.role==='viewer'||!s.cases.length
   if(JSON.stringify([...$('case').options].map(o=>o.value))!==JSON.stringify(s.cases)){
     const groups=[]
-    for(const label of ['Lab scenarios','Attack simulations','Manual response drills']){
+    for(const label of ['Lab scenarios','Attack simulations']){
       const group=document.createElement('optgroup')
       group.label=label
       for(const name of s.cases){
-        const kind=s.drills?.includes(name)?'Manual response drills':s.demos?.includes(name)?'Attack simulations':'Lab scenarios'
+        const kind=s.demos?.includes(name)?'Attack simulations':'Lab scenarios'
         if(kind===label)group.append(new Option(name,name))
       }
       if(group.children.length)groups.push(group)

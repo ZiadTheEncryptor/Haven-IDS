@@ -26,6 +26,7 @@ with sync_playwright() as pw:
         p.fill("#rokuInput","Risk score")
         p.click("#rokuSend")
         expect(p.locator("#rokuLog")).to_contain_text("High adds 30")
+        expect(p.locator(".rokuReply b").last).to_have_text("Roku")
         p.click("#rokuClear")
         expect(p.locator("#rokuLog")).not_to_contain_text("High adds 30")
         p.click("#rokuClose")
@@ -131,8 +132,8 @@ with sync_playwright() as pw:
         assert p.evaluate("async()=> (await api('state')).risk>0")
         p.evaluate("()=>refresh()")
         demos=p.evaluate("state.demos")
-        assert len(demos)==7
-        expect(p.locator('#case optgroup[label="Attack simulations"] option')).to_have_count(7)
+        assert len(demos)==10
+        expect(p.locator('#case optgroup[label="Attack simulations"] option')).to_have_count(10)
         for case,expected in zip(demos,["M","B","S","BM","SM","SB","SBM"]):
             run="name=>api('run?case='+encodeURIComponent(name),{})"
             p.evaluate(run,case)
@@ -143,12 +144,14 @@ with sync_playwright() as pw:
             assert actual==expected,(case,reason)
             p.evaluate("a=>api('device/restore?device='+a.device+'&alert='+a.id,{})",alert)
             print(case,reason)
-        drills=p.evaluate("state.drills")
-        assert len(drills)==3
-        expect(p.locator('#case optgroup[label="Manual response drills"] option')).to_have_count(3)
-        p.evaluate("()=>api('response-policy?mode=isolated',{})")
-        assert p.evaluate("""async c=>(await fetch('/api/run?case='+encodeURIComponent(c),
-            {method:'POST',headers:tabHeaders})).status""",drills[0])==409
+        drills=demos[-3:]
+        expect(p.locator('label[for="highPolicy"]')).to_have_text("Auto response")
+        for case,mode in zip([demos[0],demos[1],drills[0]],["blocked","isolated","isolated"]):
+            p.evaluate("mode=>api('response-policy?mode='+mode,{})",mode)
+            p.evaluate(run,case)
+            latest=p.evaluate("async()=> (await api('state?page=1')).actions[0]")
+            assert latest["current"]==mode and latest["actor"]=="automatic"
+            p.evaluate("a=>api('device/restore?device='+a.device+'&alert='+a.alert,{})",latest)
         p.evaluate("()=>api('response-policy?mode=manual',{})")
         for case,action in zip(drills,['blocked','isolated','blocked']):
             p.evaluate(run,case)
