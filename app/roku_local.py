@@ -1,0 +1,128 @@
+"""Read-only responses computed from the authenticated workspace only."""
+import re
+import time
+from . import roku
+
+AR = re.compile(r"[\u0600-\u06ff]")
+RANK = r"أخطر|اخطر|الأخطر|الاخطر|اعلى|أعلى|خطر|خطير|خطورة|خطوره|riskiest|most at risk|danger|at risk|highest|worst|priority|most risky"
+DATA = r"devices?|camera|plug|light|alerts?|status|how many|which|score|risk|inventory|home risk|عندي|عندى|جهاز|أجهز|اجهز|كاميرا|لمب|فيش|حال[ةه]|كام |ريسك|سكور|تنبيه|محظور|معزول"
+DEVICE = {"camera":r"camera|كاميرا","light":r"light|لمب|إضاءة","plug":r"plug|فيش|مقبس"}
+
+
+def reply(answer):
+    return dict(source="Dashboard",answer=answer)
+
+
+def physical(items, ar):
+    if not items:
+        return "مفيش أجهزة مربوطة في المساحة دي. من Home اختار Scan again واربط جهاز متوافق." if ar else "No linked devices here. On Home choose Scan again and link a compatible device."
+    issues = []
+    for item in items:
+        for note in item.get("audit",[]):
+            for weight,en,arabic in (
+                (4,"Credential on a plaintext link","بيانات اعتماد على اتصال مش مشفر. أوقف القراءات وفعّل TLS قبل الاستئناف."),
+                (3,"Unencrypted link","اتصال غير مشفر. فعّل TLS أو استخدم بوابة موثوقة."),
+                (2,"Configuration unreadable","تعذر قراءة الإعدادات. أعد ربط الجهاز."),
+                (1,"No saved credential","مفيش بيانات اعتماد محفوظة. راجع صلاحيات الوصول.")):
+                if note.startswith(en):
+                    issues.append((weight,item["name"],arabic if ar else note))
+    names=", ".join(s["name"] for s in items[:10])
+    header = (f"الأجهزة المربوطة هنا {len(items)}. القراءات الحية ملهاش درجة خطورة محسوبة. " if ar else
+              f"{len(items)} linked devices. Live readings have no calculated risk score. ")
+    header+=names+"\n"
+    if not issues:
+        return header+("مفيش تحذيرات اتصال تحدد جهاز أخطر. ده مش ضمان للأمان." if ar else
+                       "No connection warnings distinguish one as riskier. This does not prove safety.")
+    top=max(i[0] for i in issues)
+    return header+("راجع الأول\n" if ar else "Check these connections first\n")+"\n".join(
+        f"{name} — {reason}" for weight,name,reason in issues if weight==top)[:1400]
+
+
+def dashboard(q, space, sensors, previous="", viewer=False, live_only=False):
+    ar=bool(AR.search(q))
+    follow = re.fullmatch(r"(why|what next|ليه|ليه كده|اعمل ايه|أعمل إيه|ازاي اتعامل معاه|وإزاي أتعامل معاه)[؟?!. ]*",q,re.I)
+    if follow and previous:
+        q=previous
+    match=lambda expr: bool(re.search(expr,q,re.I))
+    if re.fullmatch(r"risk scores?|how (?:is|does).*risk.*|.*بيتحسب.*",q,re.I):
+        return None
+    if not match(RANK) and match(r"compare|in depth|قارن|بالتفصيل|connect|password|set up|how (?:to|do|can)|ازاي|إزاي|باسورد|ربط|simulation|manual|report|export"):
+        return None
+    if not match(DATA+"|"+RANK) or match(r"how (?:do i|to) (?:add|connect)|اربط|أربط|اضيف|أضيف|how does|ازاي بيشتغل|severity"):
+        return None
+    if space is None:
+        return reply("اعمل مساحة عمل الأول." if ar else "Create a workspace first.")
+    items=sensors()
+    if live_only or match(r"wi.?fi|sensor|real device|physical|حقيقي|واي فاي"):
+        return reply(physical(items,ar))
+    since=time.time()-3600
+    with space.db() as db:
+        db.execute("begin")
+        rows = db.execute("""select d.device,d.state,
+            sum(case when a.severity='High' then 1 else 0 end) h,
+            sum(case when a.severity='Medium' then 1 else 0 end) m,
+            sum(case when a.severity='Low' then 1 else 0 end) l
+            from devices d left join alerts a on a.device=d.device and a.ts>?
+            group by d.device order by d.device""",(since,)).fetchall()
+        if not rows:
+            return reply(physical(items,ar))
+        scores={r["device"]:min(100,30*r["h"]+15*r["m"]+5*r["l"]) for r in rows}
+        highest=max(scores.values())
+        home=round(sum(scores.values())/len(scores))
+        unhandled=db.execute("select count(*) from alerts a where not exists(select 1 from actions where alert=a.id)").fetchone()[0]
+        intro=(f"خطورة البيت {home}/100 · تنبيهات محتاجة مراجعة {unhandled}\nآخر ساعة، شامل التنبيهات اللي اتعالجت. " if ar else
+               f"Home risk {home}/100 · {unhandled} alerts to review\nLast hour including handled alerts. ")
+        intro+=("عالي 30، متوسط 15، منخفض 5. " if ar else "High adds 30, Medium 15, Low 5. ")
+        if items:
+            intro+=("الأجهزة الحية خارج الحساب. " if ar else "Live readings excluded. ")
+        named=[d for d in scores if match(DEVICE.get(d,re.escape(d)))]
+        if not highest:
+            intro+=("مفيش جهاز أعلى خطورة حاليًا." if ar else "No device stands out for risk.")
+        elif not named:
+            intro+=("الأعلى " if ar else "Highest risk · ")+", ".join(d for d in scores if scores[d]==highest)
+        lines=[intro]
+        focus=[r for r in rows if r["device"] in named] if named else [r for r in rows if scores[r["device"]]==highest]
+        for r in sorted(rows,key=lambda r:-scores[r["device"]]):
+            d=r["device"]
+            if named and d not in named:
+                continue
+            titles=db.execute("""select title,count(*) from alerts where device=? and ts>?
+                group by title order by count(*) desc,title limit 3""",(d,since))
+            reasons=", ".join(f"{t} ×{n}" for t,n in titles)
+            lines.append(f"{d} · {scores[d]}/100 · {r['state']}\nHigh {r['h']} / Medium {r['m']} / Low {r['l']}"+("\n"+reasons if reasons else ""))
+    if not viewer and any(r["state"]!="active" for r in focus):
+        lines.append("الجهاز عليه تقييد بالفعل. راجع History في Response log. استخدم Change response لتعديل القرار أو Restore بعد التأكد إن السبب انتهى." if ar else
+                     "A selected device is already restricted. Check History in Response log. Change response lets you adjust the restriction or restore access after verification.")
+    elif not viewer and highest:
+        lines.append(("راجع النشاط المتوقع في Traffic & alerts. لو الترافيك مشبوه اختار Review ثم Block. لو الجهاز نفسه مش موثوق اختار Isolate. لو عليه تقييد بالفعل راجعه في Response log ثم Change response قبل الاستعادة." if ar else
+            "Verify expected activity in Traffic & alerts. Use Review → Block for flagged traffic or Isolate if the device may be compromised. For existing restrictions, check Response log → Change response before restoring."))
+    return reply("\n\n".join(lines))
+
+
+def local(data,role,facts):
+    q=data.question
+    ar=bool(AR.search(q))
+    if re.search(r"more detail|in depth|تفصيل|قارن|compare|gemini please",q,re.I):
+        return None
+    if facts:
+        answer=roku.respond(data,role,facts,None)["answer"]
+        answer+="\n"+("راجع النشاط المتوقع ووقت التنبيه قبل اتخاذ إجراء." if ar else "Check expected activity and the alert time before acting.")
+        return reply(answer)
+    if re.search(r"false positive|false alarm|إنذار كاذب|انذار كاذب",q,re.I):
+        return reply("الإنذار الكاذب نشاط سليم اتصنف بالخطأ. قارن الوقت بالنشاط المتوقع. الارتفاع المعتدل في TCP بدون مؤشر تاني محتاج عينة تأكيد خلال 30 ثانية." if ar else
+                     "A false positive flags legitimate activity. Compare the time with expected device activity. A moderate, otherwise clean TCP increase needs confirmation within 30 seconds.")
+    if re.search(r"history|السجل|سجل الاستجابات",q,re.I) and role=="admin":
+        return reply("في Response log اختار History جنب القرار لمراجعة التعديلات والعينات الممنوعة. استخدم Change response لتعديل القرار." if ar else
+                     "In Response log choose History beside a decision for previous changes and dropped samples. Use Change response to revise the decision.")
+    if role=="user" and re.search(r"block|isolate|restore|حظر|بلوك|عزل",q,re.I):
+        return reply("Block readings بيوقف جمع القراءات بس. التحكم الفعلي محتاج ربط سياسة مخصصة من Settings ثم Router connection. راجع الجهاز قبل أي تغيير." if ar else
+                     "Block readings only pauses collection. Actual network controls require a dedicated policy in Settings → Router connection. Verify the target before acting.")
+    if re.search(r"manual|scenario|simulation|سيناريو|محاكاة|يدوي",q,re.I):
+        if role!="admin":
+            return reply("المحاكاة متاحة للأدمن فقط." if ar else "Simulations are available to the admin only.")
+        return reply("من Discussion lab افتح Traffic & alerts. اختار Ask me first ثم Manual response drills وجهاز نشط. شغّل السيناريو وراجع التنبيه قبل Block أو Isolate." if ar else
+                     "In Discussion lab open Traffic & alerts. Choose Ask me first and a Manual response drill on an active device. Run it, review the alert and decide between Block and Isolate.")
+    if re.search(r"^(hi|hello|hey|أهلا|اهلا|سلام|مرحبا)[! .]*$",q,re.I):
+        return reply("أهلاً، اسألني عن أخطر جهاز عندك أو عن استخدام Haven." if ar else "Hi! Ask me which device needs attention or how Haven works.")
+    if any(re.search(pattern,q,re.I) for pattern,_,_ in roku.FAQ):
+        return roku.respond(data,role,None,None)

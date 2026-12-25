@@ -144,6 +144,8 @@ Use `docker compose down` to keep the lab off across restarts. This removes the 
 
 These seven synthetic examples illustrate detector combinations. Each sends one summary, with no real attack. The models and device baseline determine the verdict. An anomaly alone does not prove compromise. The original eight cases still define the benchmark.
 
+Manual response drills add three Discussion lab examples, bringing the total to 18. Choose Ask me first and use an active device. Restore an existing restriction only after reviewing it. Run Camera stream overload, Repeated login failures or Rejected command burst. Inspect the signature, behavior and model votes, then select Block or Isolate from Review. These examples use normal detection and do not override automatic policies. They are outside the benchmark.
+
 7. Show the three Grafana panels. Use [the recorded demonstration](showcase/walkthrough.webm) as a backup.
 
 ## Architecture
@@ -185,7 +187,7 @@ Settings lets each operator choose local explanations or Gemini, and a Telegram 
 
 Open Roku at the bottom right after signing in, or choose Review → Ask Roku on a lab alert. Ask in Arabic or English. New chat clears the selected alert and conversation. Switching workspaces, signing out or reloading also clears chat. Roku can explain but cannot change settings or operate devices.
 
-With account Gemini enabled, Use Gemini starts checked. Google receives your question, the previous Gemini question if available, role and optional alert category, severity, detector flags and model scores. Never enter secrets or personal information. Free-tier content may be used for training. Uncheck Use Gemini for local help. Local answers also cover missing credentials, provider errors and the shared ten-second cooldown. The viewer uses local help only.
+Roku answers dashboard and common questions locally. Ask which device needs attention. Lab scores reflect the last hour including handled alerts. For live devices, connection warnings guide review without assigning a numeric risk. Unresolved questions automatically use Gemini when provisioned, independently of the Explain alert preference. Google receives the current question, role and optional alert category, severity, detector flags and model scores. Never enter secrets or personal information. Free-tier content may be used for training. Local answers also cover missing credentials, provider errors and the shared ten-second cooldown. The viewer uses local help only.
 
 The local installation uses Fernet-encrypted files under /state (gemini.fernet and telegram.fernet) and channels.sqlite for account preferences. They are excluded from Git and transfers. Use a dedicated free-tier Gemini project without billing and a dedicated BotFather bot. Never share credentials or commit your state volume.
 

@@ -14,8 +14,6 @@
 #rokuIdeas{flex-wrap:wrap;padding-block:6px}
 #rokuIdeas button{min-height:30px;font-size:12px;border-radius:18px;background:transparent;color:var(--mint);padding:5px 9px}
 #rokuMode{font-size:12px;color:var(--mute);padding:4px 15px}
-#rokuMode label{display:flex;align-items:center;gap:6px;color:var(--ink);margin:0}
-#rokuCloud{width:15px;min-height:15px;height:15px}
 #rokuForm{margin:0;width:100%;border:0;flex-wrap:nowrap;padding:10px 15px 16px}
 #rokuForm button{margin:0}
 #rokuInput{width:0;flex:1;min-width:0;font-size:16px}

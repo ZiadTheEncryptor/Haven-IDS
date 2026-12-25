@@ -48,7 +48,13 @@ DEMOS = {
     "Login failure spike · light": ("light", dict(rate=25, failures=9, sizes=[90]*10)),
     "Multi-signal flood · camera": ("camera", dict(rate=1200, proto="UDP", sizes=[90]*10)),
 }
-LAB_CASES = CASES | DEMOS
+# One synthetic observation per drill. Normal detection and policy enforcement apply.
+DRILLS = {
+    "Camera stream overload · camera": ("camera",dict(rate=900,proto="UDP",sizes=[850]*10)),
+    "Repeated login failures · light": ("light",dict(rate=35,failures=12,proto="UDP",sizes=[512]*10)),
+    "Rejected command burst · plug": ("plug",dict(rate=80,denied=True,proto="UDP",sizes=[512]*10)),
+}
+LAB_CASES = CASES | DEMOS | DRILLS
 
 
 PERSONAL_CASES = {f"Traffic spike · {d}":(d,dict(rate=500)) for d in EXTRA}

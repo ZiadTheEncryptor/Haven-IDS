@@ -61,9 +61,9 @@ class Channels:
             return db.execute(f"update prefs set {field}=? where owner=? and {field}<?",
                               (now, owner, now-seconds)).rowcount
 
-    def key(self, owner):
+    def key(self, owner, *, assistant=False):
         try:
-            if self.state(owner)["ai"] and self.reserve(owner, "asked", 10):
+            if self.state(owner)["available" if assistant else "ai"] and self.reserve(owner, "asked", 10):
                 return self.secret("gemini")
         except Exception:
             logging.warning("Gemini unavailable")

@@ -22,3 +22,24 @@ class RokuTest(unittest.TestCase):
             for q in ("test@example.com","password=example","192.0.2.1"):
                 self.assertEqual(respond(Question(question=q),"user",None,"fixture")["source"],"Local guide")
             post.assert_not_called()
+
+    def test_dashboard_advice(self):
+        from app import roku_local
+        import tempfile
+        from app.store import Store
+        with tempfile.TemporaryDirectory() as tmp:
+            s=Store(tmp+"/lab.db",None,False)
+            with s.db() as db:
+                for d in ("camera","plug"):
+                    db.execute("insert into devices values(?,0,'active','[]')",(d,))
+            result=roku_local.dashboard("أخطر جهاز عندي",s,lambda:[])
+            self.assertIn("مفيش جهاز",result["answer"])
+            self.assertNotIn("camera",roku_local.dashboard("My devices",s,lambda:[],live_only=True)["answer"])
+            self.assertIn("TLS",roku_local.physical([dict(name="Lamp",audit=["Unencrypted link · enable TLS"])],False))
+            self.assertIsNone(roku_local.local(Question(question="Compare the models in depth"),"admin",None))
+
+    def test_previous_stays_local(self):
+        with patch("app.roku.httpx.post") as post:
+            post.return_value.json.return_value={"choices":[{"message":{"content":"Details"}}]}
+            respond(Question(question="Help",previous="private-device"),"admin",None,"fixture")
+            self.assertNotIn("private-device",str(post.call_args.kwargs["json"]))

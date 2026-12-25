@@ -37,7 +37,7 @@ The last command replaces the demonstration exports. The six unit tests use temp
 
 ## Synthetic benchmark
 
-The seven curated Attack simulations are excluded from these metrics. The disposable browser test runs all seven through the scenario service, applies Block, checks the replay evidence and restores the device. Unit tests compare stored detector evidence with the drop reason.
+The seven curated Attack simulations and three Manual response drills are excluded from these metrics. The disposable browser test runs all seven through the scenario service, applies Block, checks the replay evidence and restores the device. Unit tests compare stored detector evidence with the drop reason.
 
 48 normal controls including three legitimate bursts, 12 positive observations per scenario, 144 total. The same controls are reused for each per-scenario breakdown. TP counts flagged positives, TN accepted normals, FP flagged normals and FN missed positives. Precision = TP/(TP+FP), recall = TP/(TP+FN), F1 = 2TP/(2TP+FP+FN), FPR = FP/(FP+TN). Empty denominators return zero.
 
@@ -130,4 +130,4 @@ Router inventory tests distinguish trackers from dedicated policies. Chromium ch
 
 Router setup tests check four guidance stages, the Gemini prompt with a mock, operator and admin buttons, and removal of setup footnotes. Check Windows discovery with an unavailable access point model as well as valid and truncated cached WPS metadata.
 
-Roku tests cover local answers, selected alert evidence, clearing chat, narrow screens, operator denial of lab context, provider payload minimization and common private text patterns. The disposable browser test also checks theme isolation between an operator and admin, and denies persistent viewer theme changes.
+Roku tests cover local answers, selected alert evidence, clearing chat, narrow screens, operator denial of lab context, provider payload minimization and common private text patterns. The disposable browser test also checks empty operator data, scoped risk ranking, three manual drill verdicts, response choices, policy rejection and theme isolation between an operator and admin, and denies persistent viewer theme changes.

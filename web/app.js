@@ -644,6 +644,7 @@ function checkRun(s){
   $('scenarioText').textContent=e.label+' · '+e.flow.rate.toFixed(1)+' packets/s · '+(e.title?e.severity+' alert #'+e.id:e.handled?'Alert #'+e.id+' · '+e.handled+' · See Response log':'No alert raised')
   const evidence=[e.result.rule&&'Signature',e.result.behavior&&'Behavior',e.result.ML&&'ML (RF + XGBoost)'].filter(Boolean)
   if(evidence.length)$('scenarioText').textContent+=' · Detected by '+evidence.join(' + ')
+  if(e.title&&s.drills?.includes(e.label))$('scenarioText').textContent+=' · Awaiting your decision. Review → Block or Isolate.'
   $('scenarioReview').hidden=!e.title
   $('scenarioReview').onclick=()=>reviewAlert(e)
 }
@@ -788,10 +789,13 @@ function render(s){
   $('simulate').hidden=s.role==='viewer'||!s.cases.length
   if(JSON.stringify([...$('case').options].map(o=>o.value))!==JSON.stringify(s.cases)){
     const groups=[]
-    for(const demo of [false,true]){
+    for(const label of ['Lab scenarios','Attack simulations','Manual response drills']){
       const group=document.createElement('optgroup')
-      group.label=demo?'Attack simulations':'Lab scenarios'
-      for(const name of s.cases)if((s.demos||[]).includes(name)===demo)group.append(new Option(name,name))
+      group.label=label
+      for(const name of s.cases){
+        const kind=s.drills?.includes(name)?'Manual response drills':s.demos?.includes(name)?'Attack simulations':'Lab scenarios'
+        if(kind===label)group.append(new Option(name,name))
+      }
       if(group.children.length)groups.push(group)
     }
     $('case').replaceChildren(...groups)

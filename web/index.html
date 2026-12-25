@@ -127,7 +127,7 @@
 </details>
 <section id="channels" hidden>
 <h3>Notifications &amp; AI</h3>
-<label class="reveal"><input type="checkbox" id="aiToggle"> Enable Gemini for alert explanations and Roku</label>
+<label class="reveal"><input type="checkbox" id="aiToggle"> Use Gemini for Explain alert and router guidance</label>
 <p id="aiNote">Only the alert type, severity and a generic explanation go to Google. Free requests may be used for training. Local fallback applies.</p>
 <label>Telegram alerts <select id="tgLevel"><option>Off</option><option value="High">High only</option><option value="Medium">Medium and high</option><option value="Low">All severities</option></select></label>
 <p id="tgNote"></p>
@@ -329,7 +329,7 @@
 <div id="rokuContext" hidden></div>
 <div id="rokuLog" role="log" aria-live="polite"></div>
 <div id="rokuIdeas"><button>How does Haven work?</button><button>Risk scores</button><button>Connect devices</button></div>
-<div id="rokuMode"><label><input id="rokuCloud" type="checkbox"> Use Gemini</label><div id="rokuNote"></div></div>
+<div id="rokuMode"><div id="rokuNote"></div></div>
 <form id="rokuForm"><input aria-label="Ask Roku" id="rokuInput" placeholder="Ask Roku…" dir="auto" maxlength="600" required autocomplete="off"><button id="rokuSend" aria-label="Send question">↑</button></form>
 </div></div>
 </main>

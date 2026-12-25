@@ -30,6 +30,8 @@ with sync_playwright() as pw:
         expect(p.locator("#rokuLog")).not_to_contain_text("High adds 30")
         p.click("#rokuClose")
         if role=="operator":
+            result=p.evaluate("()=>api('roku',{question:'Riskiest device?'})")
+            assert "No linked devices" in result["answer"]
             assert p.evaluate("""async()=> (await fetch('/api/roku',{method:'POST',
                 headers:{...tabHeaders,'Content-Type':'application/json'},
                 body:JSON.stringify({question:'Help',alert:1})})).status""")==403
@@ -141,5 +143,23 @@ with sync_playwright() as pw:
             assert actual==expected,(case,reason)
             p.evaluate("a=>api('device/restore?device='+a.device+'&alert='+a.id,{})",alert)
             print(case,reason)
+        drills=p.evaluate("state.drills")
+        assert len(drills)==3
+        expect(p.locator('#case optgroup[label="Manual response drills"] option')).to_have_count(3)
+        p.evaluate("()=>api('response-policy?mode=isolated',{})")
+        assert p.evaluate("""async c=>(await fetch('/api/run?case='+encodeURIComponent(c),
+            {method:'POST',headers:tabHeaders})).status""",drills[0])==409
+        p.evaluate("()=>api('response-policy?mode=manual',{})")
+        for case,action in zip(drills,['blocked','isolated','blocked']):
+            p.evaluate(run,case)
+            snapshot=p.evaluate("async()=> await api('state?page=1')")
+            a=snapshot['alerts'][0]
+            assert a['severity']=='High' and all(a['result'][k] for k in ('ML','behavior','rule')),a
+            assert next(d for d in snapshot['devices'] if d['device']==a['device'])['status']=='active'
+            p.evaluate("x=>api('response/'+x.id+'?state='+x.action,{})",dict(id=a["id"],action=action))
+            p.evaluate("a=>api('device/restore?device='+a.device+'&alert='+a.id,{})",a)
+            print(case,action)
+        result=p.evaluate("()=>api('roku',{question:'Riskiest device?'})")
+        assert result['source']=='Dashboard' and 'camera' in result['answer']
         print("Reset, cancellation, isolation and replay passed")
     b.close()
