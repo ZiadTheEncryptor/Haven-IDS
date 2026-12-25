@@ -22,6 +22,17 @@ with sync_playwright() as pw:
             assert p.evaluate("async()=> (await api('state')).theme==='light'")
         elif role=="viewer":
             assert p.evaluate("async()=> (await fetch('/api/theme?value=light',{method:'POST',headers:tabHeaders})).status===403")
+        p.click("#rokuLaunch")
+        p.fill("#rokuInput","Risk score")
+        p.click("#rokuSend")
+        expect(p.locator("#rokuLog")).to_contain_text("High adds 30")
+        p.click("#rokuClear")
+        expect(p.locator("#rokuLog")).not_to_contain_text("High adds 30")
+        p.click("#rokuClose")
+        if role=="operator":
+            assert p.evaluate("""async()=> (await fetch('/api/roku',{method:'POST',
+                headers:{...tabHeaders,'Content-Type':'application/json'},
+                body:JSON.stringify({question:'Help',alert:1})})).status""")==403
         p.click("#settings")
         if role=="viewer":
             expect(p.locator("#routerSettings")).to_be_hidden()
@@ -67,6 +78,17 @@ with sync_playwright() as pw:
         assert p.evaluate("async()=> (await api('state')).count")>0
         assert p.evaluate("async()=> (await api('state')).risk>0")
         old = p.evaluate("async()=> (await api('state')).alerts[0].id")
+        p.evaluate("()=>refresh()")
+        p.evaluate("()=>location.hash='#traffic'")
+        p.locator("#alerts [data-review]").first.click()
+        p.click("#askRoku")
+        p.click("#rokuIdeas button:first-child")
+        expect(p.locator("#rokuLog")).to_contain_text("DoS")
+        expect(p.locator("#rokuLog")).to_contain_text("Signature")
+        p.set_viewport_size({"width":375,"height":720})
+        assert p.locator("#rokuPanel").bounding_box()["width"]<=375
+        p.set_viewport_size({"width":1280,"height":720})
+        p.click("#rokuClose")
         p.evaluate("id=>api('response/'+id+'?state=blocked',{})",old)
         assert p.evaluate("async()=> (await api('run?case='+encodeURIComponent('DoS · camera'),{})).blocked")
         p.evaluate("()=>refresh()")

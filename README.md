@@ -179,7 +179,13 @@ See [.env.example](.env.example). The five generated secrets are required. MQTT_
 
 ### Notifications & AI
 
-Settings lets each operator choose local explanations or Gemini, and a Telegram severity threshold across their own workspaces. On a provisioned installation the admin starts with Gemini and High alerts. Other accounts start offline and must pair their own private chat. Send the exact pairing message shown in Settings to the bot and confirm within five minutes. Keep it private. Telegram is limited to one alert per minute per account. Explanations use only the alert category, severity and a fixed description, with local fallback during cooldown or provider failure. Google may use free-tier prompts and responses for training.
+Settings lets each operator choose local explanations or Gemini, and a Telegram severity threshold across their own workspaces. On a provisioned installation the admin starts with Gemini and High alerts. Other accounts start offline and must pair their own private chat. Send the exact pairing message shown in Settings to the bot and confirm within five minutes. Keep it private. Telegram is limited to one alert per minute per account. The Explain alert button uses only the alert category, severity and a fixed description, with local fallback during cooldown or provider failure. Google may use free-tier prompts and responses for training.
+
+### Roku assistant
+
+Open Roku at the bottom right after signing in, or choose Review → Ask Roku on a lab alert. Ask in Arabic or English. New chat clears the selected alert and conversation. Switching workspaces, signing out or reloading also clears chat. Roku can explain but cannot change settings or operate devices.
+
+With account Gemini enabled, Use Gemini starts checked. Google receives your question, the previous Gemini question if available, role and optional alert category, severity, detector flags and model scores. Never enter secrets or personal information. Free-tier content may be used for training. Uncheck Use Gemini for local help. Local answers also cover missing credentials, provider errors and the shared ten-second cooldown. The viewer uses local help only.
 
 The local installation uses Fernet-encrypted files under /state (gemini.fernet and telegram.fernet) and channels.sqlite for account preferences. They are excluded from Git and transfers. Use a dedicated free-tier Gemini project without billing and a dedicated BotFather bot. Never share credentials or commit your state volume.
 

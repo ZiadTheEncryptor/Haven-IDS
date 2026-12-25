@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" type="image/svg+xml" sizes="any" href="/haven.svg">
 
-<link rel="stylesheet" href="/style.css"><script defer src="/live.js"></script><script defer src="/app.js"></script></head>
+<link rel="stylesheet" href="/style.css"><script defer src="/live.js"></script><link rel="stylesheet" href="/roku.css"><script defer src="/roku.js"></script><script defer src="/app.js"></script></head>
 
 <body>
 
@@ -127,7 +127,7 @@
 </details>
 <section id="channels" hidden>
 <h3>Notifications &amp; AI</h3>
-<label class="reveal"><input type="checkbox" id="aiToggle"> Explain alerts with Gemini</label>
+<label class="reveal"><input type="checkbox" id="aiToggle"> Enable Gemini for alert explanations and Roku</label>
 <p id="aiNote">Only the alert type, severity and a generic explanation go to Google. Free requests may be used for training. Local fallback applies.</p>
 <label>Telegram alerts <select id="tgLevel"><option>Off</option><option value="High">High only</option><option value="Medium">Medium and high</option><option value="Low">All severities</option></select></label>
 <p id="tgNote"></p>
@@ -322,6 +322,16 @@
 <article id="actions"></article><nav class="pager" aria-label="Response pages" id="responsePages"></nav></div>
 <footer>Haven / Smart Home IDS · Risk scores use lab traffic and imported flows only</footer>
 
+<div id="roku">
+<button id="rokuLaunch" aria-controls="rokuPanel" aria-expanded="false"><svg width="25" height="25" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M14 4v4M7 23h14a4 4 0 0 0 4-4v-7a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v7a4 4 0 0 0 4 4Z"/><path d="M10 14v3m8-3v3"/><circle cx="14" cy="3" r="1"/></svg>Roku</button>
+<div id="rokuPanel" role="region" aria-label="Roku assistant" hidden>
+<div class="rokuTop"><div><b>Roku</b><div>Haven assistant</div></div><button id="rokuClear">New chat</button><button id="rokuClose" aria-label="Close Roku">×</button></div>
+<div id="rokuContext" hidden></div>
+<div id="rokuLog" role="log" aria-live="polite"></div>
+<div id="rokuIdeas"><button>How does Haven work?</button><button>Risk scores</button><button>Connect devices</button></div>
+<div id="rokuMode"><label><input id="rokuCloud" type="checkbox"> Use Gemini</label><div id="rokuNote"></div></div>
+<form id="rokuForm"><input aria-label="Ask Roku" id="rokuInput" placeholder="Ask Roku…" dir="auto" maxlength="600" required autocomplete="off"><button id="rokuSend" aria-label="Send question">↑</button></form>
+</div></div>
 </main>
 
 <dialog id="modal" aria-label="Investigation details"><button id="close">Close ×</button><div id="details"></div></dialog><div hidden id="toast" role="status"></div>

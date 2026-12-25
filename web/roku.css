@@ -1,0 +1,24 @@
+#roku{position:fixed;right:18px;bottom:max(18px,env(safe-area-inset-bottom));z-index:30;color:var(--ink);font:14px/1.45 var(--font)}
+#rokuLaunch,#rokuSend{background:var(--mint);color:var(--on);border:none;border-radius:30px;display:flex;align-items:center;justify-content:center}
+#rokuLaunch{gap:8px;min-height:48px;padding:8px 18px;box-shadow:0 5px 22px var(--shade)}
+#rokuPanel{width:min(390px,calc(100vw - 36px));height:min(565px,calc(100dvh - 42px));display:flex;flex-direction:column;overflow:auto;background:var(--panel);border:1px solid var(--edge);border-radius:19px;box-shadow:0 12px 45px #0004}
+.rokuTop,#rokuForm,#rokuIdeas{display:flex;align-items:center;gap:7px;padding:12px 15px}
+.rokuTop{background:var(--tint);border-bottom:1px solid var(--line);font-size:12px}
+.rokuTop>div{flex:1}.rokuTop b{font-size:18px;color:var(--mint)}
+#rokuClose{font-size:22px;padding:0 11px;background:transparent;border:none}
+#rokuContext{padding:8px 15px;font-size:12px;color:var(--mint)}
+#rokuLog{flex:1;overflow:auto;overscroll-behavior:contain;padding:14px;min-height:110px;overflow-wrap:anywhere}
+#rokuLog>div{padding:11px 13px;white-space:pre-wrap;border-radius:13px;margin-bottom:10px;max-width:94%}
+#rokuLog b{display:block;font-size:12px;color:var(--mint);margin-bottom:4px}
+.rokuMine{margin-left:auto;background:var(--tint);width:fit-content}.rokuReply{background:var(--field)}
+#rokuIdeas{flex-wrap:wrap;padding-block:6px}
+#rokuIdeas button{min-height:30px;font-size:12px;border-radius:18px;background:transparent;color:var(--mint);padding:5px 9px}
+#rokuMode{font-size:12px;color:var(--mute);padding:4px 15px}
+#rokuMode label{display:flex;align-items:center;gap:6px;color:var(--ink);margin:0}
+#rokuCloud{width:15px;min-height:15px;height:15px}
+#rokuForm{margin:0;width:100%;border:0;flex-wrap:nowrap;padding:10px 15px 16px}
+#rokuForm button{margin:0}
+#rokuInput{width:0;flex:1;min-width:0;font-size:16px}
+#rokuSend{font-size:21px;width:40px;padding:0}
+#rokuSend:disabled{opacity:.45}
+#main{padding-bottom:85px}

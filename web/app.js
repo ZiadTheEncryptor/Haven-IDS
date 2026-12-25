@@ -754,6 +754,7 @@ function render(s){
   $('routerSettings').hidden=s.role==='viewer'||s.spaceId==='empty'
   renderSpaces(s)
   state=s
+  roku.sync(s)
   $('login').hidden=true
   $('main').hidden=$('logout').hidden=false
   $('navBox').hidden=s.spaceId==='empty'
@@ -968,9 +969,10 @@ function reviewAlert(a){
     <p>${a.severity} · MITRE ATT&CK ${a.technique} · Notification: ${a.notification}</p>
     <p>Suricata · ${r.rule||'No match'}<br>Random Forest ${pct(r.RF)} · XGBoost ${pct(r.XGB)} · ML ${r.ML?'positive':'negative'}
     <br>Deviation ${r.deviation} standard deviations · ${r.behavior?'unusual':'within range'}</p>
-    <button id="explain">Explain alert</button><p id="answer"></p>
+    <button id="explain">Explain alert</button> <button id="askRoku">Ask Roku</button><p id="answer"></p>
     ${state.role!=='viewer'?'<section><button data-action="blocked">Block</button><button data-action="isolated">Isolate</button></section>':''}`
   $('modal').showModal()
+  $('askRoku').onclick=()=>{$('modal').close();roku.alert(a.id)}
   const answer=$('answer')
   $('explain').onclick=async()=>{answer.textContent='Reading alert…';answer.textContent=(await api('explain/'+a.id,{})).text}
   bindResponse(a.id)

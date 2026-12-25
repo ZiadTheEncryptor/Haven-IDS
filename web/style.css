@@ -48,7 +48,7 @@ table{width:100%;border-collapse:collapse;text-align:left}td,th{padding:8px;bord
 #resetFields{border:none;padding:0;margin:0;min-width:0}
 #recovery p,#emailSettings p{font-size:13px;margin-top:8px}
 #emailSettings{width:min(480px,94%);padding:16px 24px;max-height:90dvh}
-#main.emptyAccount>:not(#adminSpaces):not(dialog){display:none}
+#main.emptyAccount>:not(#adminSpaces):not(dialog):not(#roku){display:none}
 #adminSpaces{gap:8px;margin:0 0 20px}
 #deleteSpace{color:var(--red)}
 #deleteSpace:hover{border-color:var(--red)}

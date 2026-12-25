@@ -130,4 +130,4 @@ Router inventory tests distinguish trackers from dedicated policies. Chromium ch
 
 Router setup tests check four guidance stages, the Gemini prompt with a mock, operator and admin buttons, and removal of setup footnotes. Check Windows discovery with an unavailable access point model as well as valid and truncated cached WPS metadata.
 
-The disposable browser test also checks theme isolation between an operator and admin, and denies persistent viewer theme changes.
+Roku tests cover local answers, selected alert evidence, clearing chat, narrow screens, operator denial of lab context, provider payload minimization and common private text patterns. The disposable browser test also checks theme isolation between an operator and admin, and denies persistent viewer theme changes.

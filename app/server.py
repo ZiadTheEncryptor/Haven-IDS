@@ -7,7 +7,7 @@ from weakref import WeakValueDictionary
 import httpx
 import asyncio
 from .channels import Channels
-from . import live, wifi, recovery
+from . import live, wifi, recovery, roku
 import io
 import json
 import logging
@@ -360,7 +360,7 @@ async def selected_space(request:Request,name=Depends(security.user)):
     lock=space_locks.setdefault(name,asyncio.Lock())
     async with lock:
         role=workspaces.select(store,name,uid)
-        if role.endswith(":empty") and request.url.path!="/api/state":
+        if role.endswith(":empty") and request.url.path not in ("/api/state","/api/roku"):
             raise HTTPException(409,"Create a workspace first.")
         yield role
 
@@ -817,6 +817,23 @@ def respond(aid:int, state:Literal["blocked","isolated"], role=Depends(lab_admin
     except LookupError:
         raise HTTPException(404,"Alert missing")
     return {"state":state}
+
+
+@app.post("/api/roku")
+def ask_roku(data:roku.Question,role=Depends(selected_space)):
+    owner=role.partition(":")[0]
+    facts=None
+    if data.alert is not None:
+        if owner not in ("admin","viewer"):
+            raise HTTPException(403,"Lab access required")
+        with workspace(role).db() as db:
+            row=db.execute("""select a.title,a.severity,e.result from alerts a
+                              join events e on a.id=e.id where a.id=?""",(data.alert,)).fetchone()
+        if not row:
+            raise HTTPException(404,"Alert unavailable. Start a new chat.")
+        facts=roku.evidence(row)
+    key=channels.key(owner) if data.cloud and owner!="viewer" else None
+    return roku.respond(data,security.role(owner),facts,key)
 
 
 @app.post("/api/explain/{aid}")
