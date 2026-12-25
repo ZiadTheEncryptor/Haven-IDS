@@ -772,7 +772,7 @@ async def run(case: str, role=Depends(lab_admin)):
     space=workspace(role)
     if case in DRILLS and role!="admin":
         raise HTTPException(403,"Choose Discussion lab.")
-    if space.policy().get(d) not in (("active",) if space.private else ("active","blocked")):
+    if space.policy().get(d) not in ("active","blocked"):
         raise HTTPException(409,"Restore the device first")
     try:
         outcome = await fleet.request(app.state.client,space,d,case)
@@ -793,8 +793,8 @@ def restore_device(device: DeviceKind, alert:int|None=None, role=Depends(lab_adm
     except LookupError:
         raise HTTPException(404,"Device missing")
     except ValueError:
-        raise HTTPException(409,"Refresh Response log and restore from the latest restriction for this device.")
-    return {"state":"active"}
+        raise HTTPException(409,"Refresh Response log and choose the specific restriction to restore.")
+    return {"state":space.policy()[device]}
 
 
 def lab_reader(role=Depends(selected_space)):
@@ -834,6 +834,8 @@ def ask_roku(data:roku.Question,role=Depends(selected_space)):
         if not row:
             raise HTTPException(404,"Alert unavailable. Start a new chat.")
         facts=roku.evidence(row)
+    if facts and not re.search(r"alert|this|that|severity|risk|attack|detector|signal|evidence|block|isolat|restore|why|what should|تنبيه|اليرت|ده|دا|ليه|خطورة|هجوم|اعمل|أعمل|عزل|بلوك",data.question,re.I):
+        facts=None
     space=None if role.endswith(":empty") else workspace(role)
     if not facts or re.search(r"riskiest|highest risk|أخطر|اخطر",data.question,re.I):
         result=roku_local.dashboard(data.question,space,
@@ -844,7 +846,8 @@ def ask_roku(data:roku.Question,role=Depends(selected_space)):
     if result:
         return result
     key=channels.key(owner,assistant=True) if owner!="viewer" else None
-    return roku.respond(data,security.role(owner),facts,key)
+    general=not facts and not re.search(r"haven|هيفن|هافن|workspace|discussion lab|response log|risk score|auto response|سيناريو|الداشبورد",data.question,re.I)
+    return roku.respond(data,security.role(owner),facts,key,general=general)
 
 
 @app.post("/api/explain/{aid}")

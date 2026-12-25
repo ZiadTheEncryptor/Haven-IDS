@@ -94,21 +94,48 @@ class Pipeline(unittest.TestCase):
             flow["source"]=fixture("camera",label).source
             item=(self.s,"camera",label,"camera" if label=="Normal" else "scenario","peer",None)
             return gateway.accept(item,uid,{"flow":flow,"checks":{}},"peer",200)
-        self.assertFalse(accept("Normal",case,"bad"))
+        self.assertTrue(accept("Normal",case,"bad"))
+        self.assertFalse(accept(case,case,"repeat"))
         self.assertTrue(accept(case,"Normal","good"))
         import numpy as np
         scores=np.array([[.09,.91]])
         with patch.object(self.engine.models["RF"],"predict_proba",return_value=scores), patch.object(
                 self.engine.models["XGB"],"predict_proba",return_value=scores):
-            self.assertFalse(accept("Normal","Normal","ml-only"))
-        self.assertEqual(self.s.snapshot()["total"],2)
+            self.assertTrue(accept("Normal","Normal","ml-only"))
+        self.assertEqual(self.s.snapshot()["total"],4)
         row=self.s.snapshot(page=1)["actions"][0]
-        self.assertEqual(row["drop_count"],2)
-        self.assertIn("XGBoost",row["last_reason"])
+        self.assertEqual(row["drop_count"],1)
+        self.assertIn("Signature",row["last_reason"])
         with self.assertRaises(ValueError):
             self.s.restore_device("camera","admin",aid+1)
         self.s.restore_device("camera","admin",aid)
         self.assertTrue(accept("Normal",case,"after"))
+
+    def test_migrate_and_stack(self):
+        first="DoS · camera"
+        second="Camera stream overload · camera"
+        a,_=self.send("camera",first)
+        self.s.act(a,"blocked","admin")
+        with self.s.db() as db:
+            db.execute("drop table restrictions")
+        self.s=Store(self.s.path,self.engine,False)
+        b,_=self.send("camera",second,"new")
+        self.s.act(b,"blocked","admin")
+        self.s.act(b,"isolated","admin")
+        self.s.restore_device("camera","admin",b)
+        camera=next(d for d in self.s.snapshot()["devices"] if d["device"]=="camera")
+        self.assertEqual(camera["blocks"],[first])
+
+    def test_roku_general(self):
+        from app import roku,roku_local
+        for q in ("Hi roku","how are u","how haven works"):
+            answer=roku_local.local(roku.Question(question=q),"admin",None)["answer"]
+            self.assertTrue(roku.valid_language(answer,"English"),answer)
+        q=roku.Question(question="What is the capital of Italy?")
+        with patch.object(roku.httpx,"post") as post:
+            post.return_value.json.return_value={"choices":[{"message":{"content":"Rome"}}]}
+            self.assertEqual(roku.respond(q,"admin",{"private":1},"dummy",general=True)["answer"],"Rome")
+            self.assertEqual(post.call_args.kwargs["json"]["messages"][1]["content"],q.question)
 
     def test_normal(self):
         for d in ("camera","light","plug"):
@@ -249,15 +276,15 @@ class Pipeline(unittest.TestCase):
         row={"title":"DoS","severity":"High"}
         with patch.dict(os.environ,{},clear=True):
             self.assertEqual(notify("test"),"disabled")
-            self.assertIn("Local",explain(row))
+            self.assertIn("Roku",explain(row))
         with patch.dict(os.environ,dict(TELEGRAM_TOKEN="test",TELEGRAM_CHAT_ID="lab",
                         LLM_API_KEY="test",LLM_URL="https://example.invalid",LLM_MODEL="test")):
             with patch("app.services.httpx.post",return_value=httpx.Response(200,json={"ok":True})):
                 self.assertEqual(notify("test"),"sent")
             with patch("app.services.httpx.post",side_effect=httpx.TimeoutException("offline")):
                 self.assertEqual(notify("test"),"failed")
-                self.assertIn("Local",explain(row))
+                self.assertIn("Roku",explain(row))
             with patch("app.services.httpx.post",return_value=httpx.Response(200,
                        request=httpx.Request("POST","https://example.invalid"),
                        json={"choices":[{"message":{"content":"Summary"}}]})):
-                self.assertEqual(explain(row),"AI · Summary")
+                self.assertEqual(explain(row),"Roku · Summary")

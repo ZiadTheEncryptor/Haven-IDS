@@ -12,8 +12,8 @@ from . import workspaces
 from .lab import Flow, PORT
 
 
-def allowed(state, peer, expected, private_scenario):
-    return peer == expected and (state == "active" or (state == "blocked" and not private_scenario))
+def allowed(state, peer, expected):
+    return peer == expected and state in ("active","blocked")
 
 
 class Fleet:
@@ -95,7 +95,7 @@ class Fleet:
             if space.private and (not row or (case=="Normal" and not db.execute(
                     "select 1 from virtual where device=?", (device,)).fetchone())):
                 return False
-            ok = allowed(row[0] if row else "active",ip,expected,space.private and case!="Normal")
+            ok = allowed(row[0] if row else "active",ip,expected)
             dropped = False
             if ok:
                 alert = space.ingest(uid,case,flow.model_dump(),db)

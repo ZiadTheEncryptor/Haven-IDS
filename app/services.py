@@ -41,10 +41,10 @@ def explain(row, external=True, gemini=None):
                            "content":"Explain this lab alert in plain English. Cover impact, one benign cause to check, evidence to verify, and when to contain. No commands, links or claims of compromise. "
                            +title+" "+row["severity"]+" "+reasons[title]}]}, timeout=15)
             r.raise_for_status()
-            return ("Gemini · " if gemini else "AI · ")+r.json()["choices"][0]["message"]["content"][:1400]
+            return "Roku · "+r.json()["choices"][0]["message"]["content"][:1400]
         except Exception:
             logging.warning("Explanation provider unavailable")
-    summary="Local summary · "+reasons[title]
+    summary="Roku · "+reasons[title]
     if "result" in row.keys():
         result=json.loads(row["result"])
         flow=json.loads(row["flow"])
@@ -115,7 +115,7 @@ def report(state, evaluation):
     text(46,611,tip,11,"#FFFFFF",False,500)
     def device(d,y):
         text(44,y,d["name"],11,ink,True,150)
-        text(201,y,d["status"].title(),10,muted)
+        text(201,y,("Filtering" if d["status"]=="blocked" else d["status"].title()),10,muted)
         box(320,y-1,140,7,"#DAE6EB")
         if d["risk"]:
             box(320,y-1,1.4*d["risk"],7,"#B03F31" if d["risk"]>=60 else teal)
@@ -169,7 +169,7 @@ def response_guide(row):
     advice="Isolate if the device itself may be compromised." if row["severity"]=="High" else "Verify the activity before restricting traffic."
     return (f"\n\nWhy {row['severity']} · "+", ".join(signals)+". "+advice+
         "\n1. Check the time, source and usual rate against expected activity."
-        "\n2. Choose Block to drop samples flagged by hybrid detection in Discussion lab. Clean samples continue."
+        "\n2. Choose Block to drop detected repeats of this attack on this device in Discussion lab. Clean samples continue."
         "\n3. For full lab containment, choose Isolate. This stops lab samples only."
         "\n4. Review Response log. After verification, use Response log → Change response → Restore."
         "\nReal network changes require a separate verified router policy on Home. Block readings only stops collection.")

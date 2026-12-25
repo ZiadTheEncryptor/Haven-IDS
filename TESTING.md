@@ -10,7 +10,7 @@ Windows PowerShell, Docker Desktop Linux engine, Compose v5.8.1. The original Bo
 | Normal observations | Three devices, initial risk 0, no alerts | Passed |
 | Eight fixture variants | Correct family and technique for every observation | Passed via Suricata and dashboard |
 | Automatic response | Block and Isolate cover Low, Medium and High. Review of an unflagged test event adds zero risk | Passed with temporary SQLite |
-| Manual block and duplicate | Clean samples accepted, hybrid positives dropped, no duplicate writes | Passed |
+| Manual block and duplicate | Clean samples accepted, matching hybrid positives dropped, no duplicate writes | Passed |
 | Metrics | Known confusion matrix and zero denominator handled | Passed |
 | Notification and AI adapters | Disabled, successful and timeout paths | Passed with simulated HTTP responses |
 | Chromium sign-in and permissions | Anonymous denied, viewer cannot act, admin can run | Passed |
@@ -130,4 +130,4 @@ Router inventory tests distinguish trackers from dedicated policies. Chromium ch
 
 Router setup tests check four guidance stages, the Gemini prompt with a mock, operator and admin buttons, and removal of setup footnotes. Check Windows discovery with an unavailable access point model as well as valid and truncated cached WPS metadata.
 
-Roku tests cover local answers, selected alert evidence, clearing chat, narrow screens, operator denial of lab context, provider payload minimization and common private text patterns. The disposable browser test also checks empty operator data, scoped risk ranking, three additional simulation verdicts, manual decisions and automatic responses across severities and theme isolation between an operator and admin, and denies persistent viewer theme changes.
+The disposable reset suite runs DoS and Camera stream overload on one camera with automatic Block, confirms separate log rows and replays each before its own Restore. Roku tests cover English and Arabic local answers, general prompt isolation, Explain alert branding, selected alert evidence, clearing chat, narrow screens, operator denial of lab context, provider payload minimization and common private text patterns. The disposable browser test also checks empty operator data, scoped risk ranking, three additional simulation verdicts, manual decisions and automatic responses across severities and theme isolation between an operator and admin, and denies persistent viewer theme changes.

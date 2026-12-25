@@ -2,10 +2,11 @@
 import re
 import time
 from . import roku
+from .lab import LAB_CASES
 
-AR = re.compile(r"[\u0600-\u06ff]")
+
 RANK = r"أخطر|اخطر|الأخطر|الاخطر|اعلى|أعلى|خطر|خطير|خطورة|خطوره|riskiest|most at risk|danger|at risk|highest|worst|priority|most risky"
-DATA = r"devices?|camera|plug|light|alerts?|status|how many|which|score|risk|inventory|home risk|عندي|عندى|جهاز|أجهز|اجهز|كاميرا|لمب|فيش|حال[ةه]|كام |ريسك|سكور|تنبيه|محظور|معزول"
+DATA = r"blocked attacks|attacks are blocked|الهجمات المحظورة|devices?|camera|plug|light|alerts?|device status|risk score|risk|inventory|home risk|جهاز|أجهز|اجهز|كاميرا|لمب|فيش|ريسك|سكور|تنبيه|محظور|معزول"
 DEVICE = {"camera":r"camera|كاميرا","light":r"light|لمب|إضاءة","plug":r"plug|فيش|مقبس"}
 
 
@@ -39,12 +40,14 @@ def physical(items, ar):
 
 
 def dashboard(q, space, sensors, previous="", viewer=False, live_only=False):
-    ar=bool(AR.search(q))
+    ar=roku.language(q)=="Egyptian Arabic"
     follow = re.fullmatch(r"(why|what next|ليه|ليه كده|اعمل ايه|أعمل إيه|ازاي اتعامل معاه|وإزاي أتعامل معاه)[؟?!. ]*",q,re.I)
     if follow and previous:
         q=previous
-    match=lambda expr: bool(re.search(expr,q,re.I))
+    match=lambda expr: bool(re.search(r"(?<![a-z])(?:"+expr+r")(?![a-z])",q,re.I))
     if re.fullmatch(r"risk scores?|how (?:is|does).*risk.*|.*بيتحسب.*",q,re.I):
+        return None
+    if match(r"how (does )?haven|هيفن بيشتغل|هافن بيشتغل|ازاي.*هيفن"):
         return None
     if not match(RANK) and match(r"compare|in depth|قارن|بالتفصيل|connect|password|set up|how (?:to|do|can)|ازاي|إزاي|باسورد|ربط|simulation|manual|report|export"):
         return None
@@ -90,21 +93,30 @@ def dashboard(q, space, sensors, previous="", viewer=False, live_only=False):
             titles=db.execute("""select title,count(*) from alerts where severity!='Manual' and device=? and ts>?
                 group by title order by count(*) desc,title limit 3""",(d,since))
             reasons=", ".join(f"{t} ×{n}" for t,n in titles)
-            lines.append(f"{d} · {scores[d]}/100 · {r['state']}\nHigh {r['h']} / Medium {r['m']} / Low {r['l']}"+("\n"+reasons if reasons else ""))
+            state=r["state"]
+            blocks=[x[0] for x in db.execute("select scope from restrictions where device=? and scope!='*' order by scope",(d,))]
+            if blocks:
+                state=("isolated" if state=="isolated" else "active")+(" · هجمات محظورة " if ar else " · filtered attacks ")+", ".join(blocks)
+            lines.append(f"{d} · {scores[d]}/100 · {state}\nHigh {r['h']} / Medium {r['m']} / Low {r['l']}"+("\n"+reasons if reasons else ""))
     if not match(r"what (should|can)|recommend|how to|أتعامل|اتعامل|أعمل|اعمل|تصرف|نصيحة|next|action"):
         return reply("\n".join(lines))
     if not viewer and any(r["state"]!="active" for r in focus):
-        lines.append("الجهاز عليه تقييد بالفعل. راجع History في Response log. استخدم Change response لتعديل القرار أو Restore بعد التأكد إن السبب انتهى." if ar else
+        lines.append("فيه تقييد على الجهاز أو على هجوم محدد. راجع History في Response log. استخدم Change response لتعديل القرار أو Restore بعد التأكد إن السبب انتهى." if ar else
                      "A selected device is already restricted. Check History in Response log. Change response lets you adjust the restriction or restore access after verification.")
     elif not viewer and highest:
         lines.append(("راجع النشاط المتوقع في Traffic & alerts. لو الترافيك مشبوه اختار Review ثم Block. لو الجهاز نفسه مش موثوق اختار Isolate. لو عليه تقييد بالفعل راجعه في Response log ثم Change response قبل الاستعادة." if ar else
-            "Verify expected activity in Traffic & alerts. Use Review → Block for flagged traffic or Isolate if the device may be compromised. For existing restrictions, check Response log → Change response before restoring."))
+            "Verify expected activity in Traffic & alerts. Use Review → Block for that specific attack or Isolate if the device may be compromised. For existing restrictions, check Response log → Change response before restoring."))
     return reply("\n\n".join(lines))
 
 
 def local(data,role,facts):
     q=data.question
-    ar=bool(AR.search(q))
+    ar=roku.language(q)=="Egyptian Arabic"
+    greeting=roku.small_talk(q)
+    if greeting:
+        return reply(greeting)
+    if re.search(r"(?:هيفن|هافن) (?:بيشتغل|شغال)|كيف يعمل (?:هيفن|هافن)",q):
+        return reply(roku.FAQ[6][2 if ar else 1])
     if re.search(r"more detail|in depth|تفصيل|قارن|compare|gemini please",q,re.I):
         return None
     if facts:
@@ -124,6 +136,11 @@ def local(data,role,facts):
     if role=="user" and re.search(r"block|isolate|restore|حظر|بلوك|عزل",q,re.I):
         return reply("Block readings بيوقف جمع القراءات بس. التحكم الفعلي محتاج ربط سياسة مخصصة من Settings ثم Router connection. راجع الجهاز قبل أي تغيير." if ar else
                      "Block readings only pauses collection. Actual network controls require a dedicated policy in Settings → Router connection. Verify the target before acting.")
+    if role=="admin":
+        for name,(device,values) in LAB_CASES.items():
+            if name.lower() in q.lower() or (device in q.lower() and name.split(" · ")[0].lower() in q.lower()):
+                details=", ".join(f"{key}={value}" for key,value in values.items() if key!="sizes")
+                return reply(f"{name} · {device} · {details}\n"+("عينة محاكاة. راجع إشارات الكشف في Review. الحظر يخص التكرار المكتشف للسيناريو ده بس." if ar else "Synthetic sample. Open Review for detector evidence. Block covers detected repeats of this scenario only."))
     if re.search(r"auto response|manual|scenario|simulation|سيناريو|محاكاة|يدوي|تلقائي",q,re.I):
         if role!="admin":
             return reply("المحاكاة متاحة للأدمن فقط." if ar else "Simulations are available to the admin only.")
@@ -131,5 +148,7 @@ def local(data,role,facts):
                      "In Traffic & alerts, choose Auto response. Ask me first leaves decisions to you. Block or Isolate applies to every detected scenario. Find the new cases in Attack simulations.")
     if re.search(r"^(hi|hello|hey|أهلا|اهلا|سلام|مرحبا)[! .]*$",q,re.I):
         return reply("أهلاً!" if ar else "Hi!")
+    if len(q.split())>8 or re.search(r"explain .* in|step by step|خطوة بخطوة",q,re.I):
+        return None
     if any(re.search(pattern,q,re.I) for pattern,_,_ in roku.FAQ):
         return roku.respond(data,role,None,None)

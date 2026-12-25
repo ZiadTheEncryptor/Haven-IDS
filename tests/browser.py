@@ -58,7 +58,7 @@ with sync_playwright() as pw:
     p.fill("#q","Unauthorized MQTT")
     p.locator('[data-review="'+str(a["id"])+'"]').click()
     p.click("#explain")
-    expect(p.locator("#answer")).to_contain_text("Local summary")
+    expect(p.locator("#answer")).to_contain_text("Roku ·")
     expect(p.locator('[data-action="active"]')).to_have_count(0)
     p.click('[data-action="blocked"]')
     expect(p.locator("#devices")).to_contain_text("blocked")

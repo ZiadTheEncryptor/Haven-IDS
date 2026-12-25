@@ -651,7 +651,7 @@ function checkRun(s){
   $('scenarioReview').onclick=()=>{
     if(e.title)return reviewAlert(e)
     $('details').innerHTML=`<small>Event #${e.id}</small><h2>Manual review · ${e.device}</h2>
-      <p>No detector flagged this sample. Block filters future flagged samples. Isolate stops all lab traffic for this device.</p>
+      <p>No detector flagged this sample. Block filters detected repeats of this attack. Isolate stops all lab traffic for this device.</p>
       <section><button data-action="blocked">Block</button><button data-action="isolated">Isolate</button></section>`
     bindResponse(e.id)
     $('modal').showModal()
@@ -827,7 +827,8 @@ function render(s){
     return '<p><b>Docker checks</b> '+(4-failed.length)+'/4 passed<br>'+(failed.length?'Review '+failed.map(k=>names[k]).join(', '):Object.values(names).join(' · '))+'</p>'
   }
   const latestRates=new Map([...s.events].reverse().map(e=>[e.device,e.flow.rate]))
-  $('devices').innerHTML=s.devices.map(d=>`<div class="card"><div class="row">${icon(d.device)}<b>${d.name}</b><i></i><span class="${d.status}">${d.status}</span></div>
+  $('devices').innerHTML=s.devices.map(d=>`<div class="card"><div class="row">${icon(d.device)}<b>${d.name}</b><i></i><span class="${d.status}">${d.status==='blocked'?'Active · filtering':d.status}</span></div>
+    ${d.blocks?.length?'<p>Blocked attacks · '+d.blocks.join(', ').replaceAll('&','&amp;').replaceAll('<','&lt;')+'</p>':''}
     ${latestRates.has(d.device)?'<p class="rate"><span>Latest rate</span><b>'+latestRates.get(d.device).toFixed(1)+' packets/s</b></p>':''}
     <p>${d.ip} · Baseline ${d.rate} packets/s</p><p>${d.seen?'Last seen '+time(d.seen):'Waiting for Docker'}</p>
     <p class="rate"><span>Risk</span><b>${d.risk} / 100</b></p><progress aria-label="Device risk" class="${d.risk>=70?'danger':d.risk>=40?'warn':''}" value="${d.risk}" max="100"></progress>
@@ -852,10 +853,10 @@ function render(s){
   $('logCount').textContent=params.until&&params.since>=params.until?'Choose an end date on or after the start date.':
     s.responseCount+(s.responseCount===1?' alert':' alerts')+' · latest responses'
   $('actions').innerHTML=s.actions.map(a=>`<div class="row"><div><b>${a.device} · ${a.state==="active"?"restored":a.state}</b>
-    <p>${time(a.ts)} · #${a.alert} · <span class="${a.severity}">${a.severity}</span> · ${a.title} · ${a.actor}</p>
+    <p>${time(a.ts)} · #${a.alert} · <span class="${a.severity}">${a.severity}</span> · ${a.title} · ${a.scenario.replaceAll('&','&amp;').replaceAll('<','&lt;')} · ${a.actor}</p>
     ${a.detectors?.length?'<p>Alert detected by '+a.detectors.join(' + ')+'</p>':''}
     ${a.drop_count?`<p><b>${a.drop_count} blocked sample${a.drop_count===1?'':'s'}</b> · ${time(a.last_drop)}<br>Latest detector evidence · ${a.last_reason}</p>`:''}</div><i></i>
-    <span class="${a.current}">Now ${a.current}</span>
+    <span class="${a.current}">Now ${a.current==='active'?'unrestricted by this response':a.current}</span>
     ${s.role==='viewer'?'':'<button data-edit="'+a.id+'">Change response</button>'}
     <button data-history="${a.alert}">History</button></div>`).join('')||'<div class="empty">No matching responses</div>'
   if(group && focusKey && !focused.isConnected && !group.closest('[hidden]')){
@@ -875,7 +876,7 @@ $('actions').onclick=async e=>{
       const row=document.createElement('div'),label=document.createElement('b'),info=document.createElement('span')
       row.className='row'
       label.className=entry.state
-      label.textContent=({drop:'Sample blocked',active:'Device restored',blocked:'Blocked',isolated:'Isolated'})[entry.state]+(i===0?' · Latest':'')
+      label.textContent=({drop:'Sample blocked',active:'Restriction removed',blocked:'Blocked',isolated:'Isolated'})[entry.state]+(i===0?' · Latest':'')
       info.textContent=time(entry.ts)+' · '+entry.actor
       row.append(label,info)
       $('details').append(row)
@@ -887,7 +888,7 @@ $('actions').onclick=async e=>{
   const a=state.actions.find(x=>x.id===Number(e.target.dataset.edit))
   if(!a)return
   $('details').innerHTML=`<small>Alert #${a.alert}</small><h2>Change response · ${a.device}</h2>
-    <p>Current state · ${a.current}. ${a.current!=='active'&&a.controlling!==a.alert?'Restore from the latest restriction for this device.':''}</p>
+    <p>This response · ${a.current}. Restore removes only this restriction. ${a.device_state==='isolated'?'Device isolation overrides all attack filters.':''}</p>
     <section><button data-action="blocked">Block</button><button data-action="isolated">Isolate</button>
     ${a.current!=='active'&&a.controlling===a.alert?'<button data-action="active">Restore</button>':''}</section>`
   bindResponse(a.alert,a.current,a.device)
@@ -982,7 +983,7 @@ function reviewAlert(a){
     <p>${a.severity} · MITRE ATT&CK ${a.technique} · Notification: ${a.notification}</p>
     <p>Suricata · ${r.rule||'No match'}<br>Random Forest ${pct(r.RF)} · XGBoost ${pct(r.XGB)} · ML ${r.ML?'positive':'negative'}
     <br>Deviation ${r.deviation} standard deviations · ${r.behavior?'unusual':'within range'}</p>
-    <button id="explain">Explain alert</button> <button id="askRoku">Ask Roku</button><p id="answer"></p>
+    <p>Block filters detected repeats of this attack on this device. Isolate stops all its lab traffic.</p><button id="explain">Explain alert</button> <button id="askRoku">Ask Roku</button><p id="answer"></p>
     ${state.role!=='viewer'?'<section><button data-action="blocked">Block</button><button data-action="isolated">Isolate</button></section>':''}`
   $('modal').showModal()
   $('askRoku').onclick=()=>{$('modal').close();roku.alert(a.id)}

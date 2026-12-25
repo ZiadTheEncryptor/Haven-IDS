@@ -25,6 +25,9 @@ CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY REFERENCES events, devi
  ts REAL, title TEXT, severity TEXT, technique TEXT, notification TEXT);
 CREATE TABLE IF NOT EXISTS actions(id INTEGER PRIMARY KEY, alert INTEGER REFERENCES alerts,
  device TEXT, ts REAL, actor TEXT, state TEXT);
+CREATE TABLE IF NOT EXISTS restrictions(
+ device TEXT NOT NULL, scope TEXT NOT NULL, alert INTEGER UNIQUE REFERENCES alerts ON DELETE CASCADE,
+ PRIMARY KEY(device,scope));
 CREATE TABLE IF NOT EXISTS drops(uid TEXT PRIMARY KEY, alert INTEGER NOT NULL REFERENCES alerts ON DELETE CASCADE,
  ts REAL NOT NULL, reason TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS drop_time ON drops(alert,ts DESC);
@@ -49,6 +52,13 @@ class Store:
         self.path, self.engine, self.auto = path, engine, auto
         with self.db() as db:
             db.executescript(SCHEMA)
+            # Migrate only the last effective legacy decision. Never replay historical blocks.
+            db.execute("begin immediate")
+            for device,state,aid in db.execute("""select d.device,d.state,x.alert from devices d
+                    join actions x on x.id=(select max(id) from actions where device=d.device)
+                    where d.state in ('blocked','isolated') and x.state=d.state
+                    and not exists(select 1 from restrictions r where r.device=d.device)""").fetchall():
+                self.restrict(db,aid,device,state)
 
     @contextmanager
     def db(self):
@@ -115,11 +125,11 @@ class Store:
                 raise LookupError
             if row[0] not in ("blocked", "isolated"):
                 raise ValueError
-            latest = db.execute("select alert from actions where device=? order by id desc limit 1",
-                                (device,)).fetchone()
-            if not latest or (alert is not None and latest[0] != alert):
+            rows=db.execute("""select alert from restrictions where device=?
+                and (? is null or alert=?)""",(device,alert,alert)).fetchall()
+            if len(rows)!=1:
                 raise ValueError
-            self.change(db, latest[0], device, actor, "active")
+            self.change(db,rows[0][0],device,actor,"active")
 
     def act(self, alert, state, actor):
         if state not in ("blocked", "isolated"):
@@ -140,8 +150,25 @@ class Store:
             self.change(db, alert, row[0], actor, state)
 
     @staticmethod
-    def change(db, alert, d, actor, state):
-        db.execute("update devices set state=? where device=?", (state, d))
+    def scope(label,result):
+        if label in LAB_CASES or label in PERSONAL_CASES:
+            return label
+        return "signal:"+(result.get("rule") or ("behavior" if result.get("behavior") else "ML"))
+
+    @classmethod
+    def restrict(cls,db,alert,d,state):
+        db.execute("delete from restrictions where device=? and alert=?",(d,alert))
+        if state!="active":
+            label,raw=db.execute("select label,result from events where id=?",(alert,)).fetchone()
+            scope="*" if state=="isolated" else cls.scope(label,json.loads(raw))
+            db.execute("insert or replace into restrictions values(?,?,?)",(d,scope,alert))
+        scopes={r[0] for r in db.execute("select scope from restrictions where device=?",(d,))}
+        aggregate="isolated" if "*" in scopes else "blocked" if scopes else "active"
+        db.execute("update devices set state=? where device=?",(aggregate,d))
+
+    @classmethod
+    def change(cls,db, alert, d, actor, state):
+        cls.restrict(db,alert,d,state)
         db.execute("insert into actions values(NULL,?,?,?,?,?)", (alert,d,time.time(),actor,state))
 
     def ingest(self, uid, label, flow, connection=None):
@@ -159,14 +186,18 @@ class Store:
             db.execute("insert or ignore into devices values(?,?,?,?)",
                        (d,now,"active",json.dumps(self.engine.reference[d])))
             row = db.execute("select * from devices where device=?", (d,)).fetchone()
-            if row["state"] == "isolated" or (self.private and row["state"] == "blocked" and f.source == "192.0.2.50"):
+            if row["state"] == "isolated":
                 return
             history = json.loads(row["baseline"])
             previous = db.execute("select ts,result from events where device=? order by id desc limit 1",(d,)).fetchone()
             repeated = bool(previous and 0 <= now-previous[0] <= 30 and json.loads(previous[1]).get("pending"))
             result = self.engine.detect(f, history, repeated)
             # False signals a policy drop to the receiver. None is normal for clean samples.
-            if not self.private and row["state"] == "blocked" and result["hybrid"]:
+            restriction=None
+            if row["state"]=="blocked" and result["hybrid"] and label not in ("Unlabelled","Suspicious"):
+                restriction=db.execute("select alert from restrictions where device=? and scope=?",
+                                       (d,self.scope(label,result))).fetchone()
+            if restriction:
                 signals = []
                 if result["rule"]:
                     signals.append("Signature ("+result["rule"]+")")
@@ -175,8 +206,8 @@ class Store:
                 if result["ML"]:
                     signals.append("ML (Random Forest + XGBoost)")
                 db.drop_reason = " + ".join(signals)
-                db.execute("""insert or ignore into drops select ?,alert,?,? from actions
-                            where device=? order by id desc limit 1""",(uid,now,db.drop_reason,d))
+                db.execute("insert or ignore into drops values(?,?,?,?)",
+                           (uid,restriction[0],now,db.drop_reason))
                 return False
             cursor = db.execute("""insert or ignore into events values(
                 coalesce((select max(id) from events),(select last_event from lab_reset),0)+1,
@@ -220,7 +251,8 @@ class Store:
                     if db.execute("select 1 from paused where device=?",(d,)).fetchone():
                         ip,status="Docker","paused"
                 baseline = json.loads(row["baseline"])
-                devices.append(dict(assessment=self.assess(db,d),device=d,name=name,ip=ip,findings=findings,status=status,
+                blocks=[r[0] for r in db.execute("select scope from restrictions where device=? and scope!='*'",(d,))]
+                devices.append(dict(blocks=blocks,assessment=self.assess(db,d),device=d,name=name,ip=ip,findings=findings,status=status,
                                     seen=row["seen"],rate=round(sum(baseline)/len(baseline),1),
                                     risk=min(100,points)))
             filters = """ from alerts a where a.severity!='Manual' and (?=0 or a.id<?) and (?='' or a.severity=?)
@@ -251,7 +283,7 @@ class Store:
             history = history.replace("x.ts",activity)
             params = (since,since,until,until,danger,danger,action,action)
             if response_query:
-                history += " and (a.device||' '||a.title||' '||a.technique||' '||a.id||' '||x.actor) like ?"
+                history += " and (a.device||' '||a.title||' '||a.technique||' '||a.id||' '||x.actor||' '||(select label from events where id=x.alert)) like ?"
                 params += ("%"+response_query+"%",)
             count = db.execute("select count(*)"+history,params).fetchone()[0]
             rpages = max(1,(count+4)//5)
@@ -261,8 +293,10 @@ class Store:
             actions = [dict(r) for r in db.execute("""select x.*,
                 (select count(*) from drops b where b.alert=x.alert) as drop_count,
                 (select reason from drops b where b.alert=x.alert order by ts desc limit 1) as last_reason,
-                (select max(ts) from drops b where b.alert=x.alert) as last_drop,d.state as current,
-                (select h.alert from actions h where h.device=x.device order by h.id desc limit 1) as controlling,
+                (select max(ts) from drops b where b.alert=x.alert) as last_drop,d.state as device_state,
+                coalesce((select case when scope='*' then 'isolated' else 'blocked' end from restrictions where alert=x.alert),'active') as current,
+                (select alert from restrictions where alert=x.alert) as controlling,
+                (select label from events where id=x.alert) as scenario,
                 a.title,a.severity,(select result from events where id=x.alert) as evidence"""+
                 history+order+" limit ? offset ?",params+(5 if page is not None else 20,(rp-1)*5))]
             for action_row in actions:

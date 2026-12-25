@@ -27,6 +27,8 @@ with sync_playwright() as pw:
         p.click("#rokuSend")
         expect(p.locator("#rokuLog")).to_contain_text("High adds 30")
         expect(p.locator(".rokuReply b").last).to_have_text("Roku")
+        for question,part in [("Hi roku","Hi!"),("how haven works","Suricata"),("عامل ايه","تمام")]:
+            assert part in p.evaluate("question=>api('roku',{question})",question)["answer"]
         p.click("#rokuClear")
         expect(p.locator("#rokuLog")).not_to_contain_text("High adds 30")
         p.click("#rokuClose")
@@ -80,10 +82,12 @@ with sync_playwright() as pw:
         p.evaluate("()=>api('run?case='+encodeURIComponent('DoS · camera'),{})")
         assert p.evaluate("async()=> (await api('state')).count")>0
         assert p.evaluate("async()=> (await api('state')).risk>0")
-        old = p.evaluate("async()=> (await api('state')).alerts[0].id")
+        old = p.evaluate("async()=> (await api('state')).alerts.sort((a,b)=>b.id-a.id)[0].id")
         p.evaluate("()=>refresh()")
         p.evaluate("()=>location.hash='#traffic'")
         p.locator("#alerts [data-review]").first.click()
+        p.click("#explain")
+        expect(p.locator("#answer")).to_contain_text("Roku ·")
         p.click("#askRoku")
         p.click("#rokuIdeas button:first-child")
         expect(p.locator("#rokuLog")).to_contain_text("DoS")
@@ -137,13 +141,22 @@ with sync_playwright() as pw:
         for case,expected in zip(demos,["M","B","S","BM","SM","SB","SBM"]):
             run="name=>api('run?case='+encodeURIComponent(name),{})"
             p.evaluate(run,case)
-            alert=p.evaluate("async()=> (await api('state')).alerts[0]")
+            alert=p.evaluate("async()=> (await api('state')).alerts.sort((a,b)=>b.id-a.id)[0]")
             p.evaluate("id=>api('response/'+id+'?state=blocked',{})",alert["id"])
             reason=p.evaluate(run,case)["reason"]
             actual="".join(k for k,name in zip("SBM",["Signature","Behavior","ML"]) if name in reason)
             assert actual==expected,(case,reason)
             p.evaluate("a=>api('device/restore?device='+a.device+'&alert='+a.id,{})",alert)
             print(case,reason)
+        p.evaluate("()=>api('response-policy?mode=blocked',{})")
+        pair=["DoS · camera","Camera stream overload · camera"]
+        for name in pair:
+            p.evaluate(run,name)
+        rows=p.evaluate("async()=> (await api('state?page=1')).actions.slice(0,2)")
+        assert {a["scenario"] for a in rows}==set(pair) and all(a["current"]=="blocked" for a in rows)
+        for a in rows:
+            assert p.evaluate(run,a["scenario"])["blocked"]
+            p.evaluate("a=>api('device/restore?device='+a.device+'&alert='+a.alert,{})",a)
         drills=demos[-3:]
         expect(p.locator('label[for="highPolicy"]')).to_have_text("Auto response")
         for case,mode in zip([demos[0],demos[1],drills[0]],["blocked","isolated","isolated"]):
@@ -156,7 +169,7 @@ with sync_playwright() as pw:
         for case,action in zip(drills,['blocked','isolated','blocked']):
             p.evaluate(run,case)
             snapshot=p.evaluate("async()=> await api('state?page=1')")
-            a=snapshot['alerts'][0]
+            a=max(snapshot['alerts'],key=lambda row: row['id'])
             assert a['severity']=='High' and all(a['result'][k] for k in ('ML','behavior','rule')),a
             assert next(d for d in snapshot['devices'] if d['device']==a['device'])['status']=='active'
             p.evaluate("x=>api('response/'+x.id+'?state='+x.action,{})",dict(id=a["id"],action=action))
