@@ -3,6 +3,7 @@ import re
 import time
 from . import roku
 from .lab import LAB_CASES
+from .services import ALERT_REASONS
 
 
 RANK = r"أخطر|اخطر|الأخطر|الاخطر|اعلى|أعلى|خطر|خطير|خطورة|خطوره|riskiest|most at risk|danger|at risk|highest|worst|priority|most risky"
@@ -126,7 +127,16 @@ def local(data,role,facts):
         if re.search("block|isolate|restore|بلوك|عزل",q,re.I):
             return roku.respond(data,role,None,None)
         signals=" + ".join(label for label,k in (("Signature","signature"),("Behavior","behavior"),("ML","ml")) if facts[k])
-        return reply(f"{facts['category']} · {facts['severity']}\n{signals}\nRandom Forest {facts['RF']}% · XGBoost {facts['XGB']}%")
+        evidence=(f"{facts['category']} · {facts['severity']}\n{signals}\nRandom Forest {facts['RF']}% · XGBoost {facts['XGB']}%")
+        if not ar and "what should i do next" in q.lower():
+            reason=ALERT_REASONS.get(facts["category"],"Haven detected unusual activity.")
+            advice="Compare the alert time with expected activity in Traffic & alerts."
+            if role=="admin":
+                advice+=" If suspicious, use Block for detected repeats of this attack. Use Isolate if the whole device may be compromised."
+            else:
+                advice+=" Ask the lab administrator to review suspicious activity."
+            return reply(f"{evidence}\n{reason}\n{advice}")
+        return reply(evidence)
     if re.search(r"false positive|false alarm|إنذار كاذب|انذار كاذب",q,re.I):
         return reply("الإنذار الكاذب نشاط سليم اتصنف بالخطأ. قارن الوقت بالنشاط المتوقع. الارتفاع المعتدل في TCP بدون مؤشر تاني محتاج عينة تأكيد خلال 30 ثانية." if ar else
                      "A false positive flags legitimate activity. Compare the time with expected device activity. A moderate, otherwise clean TCP increase needs confirmation within 30 seconds.")

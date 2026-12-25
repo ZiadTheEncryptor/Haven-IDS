@@ -20,15 +20,17 @@ def notify(text):
         return "failed"
 
 
-def explain(row, external=True, gemini=None):
-    title = row["title"]
-    reasons = {"Port scanning":"One source contacted many services.",
+ALERT_REASONS = {"Port scanning":"One source contacted many services.",
                "Brute force":"The device recorded repeated rejected logins.",
                "ARP spoofing":"The network address binding changed unexpectedly.",
                "DoS":"The traffic volume could overwhelm this device.",
                "Unauthorized MQTT":"The broker recorded a message without permission.",
                "Unusual traffic rate":"Traffic differs from this device's normal range.",
                "ML anomaly":"Both models flagged this traffic pattern as unusual."}
+
+
+def explain(row, external=True, gemini=None):
+    title = row["title"]
     key = gemini or os.getenv("LLM_API_KEY")
     url = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions" if gemini else os.getenv("LLM_URL","")
     model = "gemini-3.1-flash-lite" if gemini else os.getenv("LLM_MODEL")
@@ -39,12 +41,12 @@ def explain(row, external=True, gemini=None):
             r = httpx.post(url,headers={"Authorization":"Bearer "+key},
                            json={"model":model,"messages":[{"role":"user",
                            "content":"Explain this lab alert in plain English. Cover impact, one benign cause to check, evidence to verify, and when to contain. No commands, links or claims of compromise. "
-                           +title+" "+row["severity"]+" "+reasons[title]}]}, timeout=15)
+                           +title+" "+row["severity"]+" "+ALERT_REASONS[title]}]}, timeout=15)
             r.raise_for_status()
             return "Roku · "+r.json()["choices"][0]["message"]["content"][:1400]
         except Exception:
             logging.warning("Explanation provider unavailable")
-    summary="Roku · "+reasons[title]
+    summary="Roku · "+ALERT_REASONS[title]
     if "result" in row.keys():
         result=json.loads(row["result"])
         flow=json.loads(row["flow"])

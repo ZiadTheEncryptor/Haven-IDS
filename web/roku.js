@@ -29,8 +29,7 @@ const roku = (() => {
     el('Context').textContent=id?'Alert #'+id+' · New chat clears this context':''
     const prompts=id?['Explain this alert','Why this severity?','What should I check?']:['Riskiest device?','My devices','How does Haven work?']
     el('Ideas').querySelectorAll('button').forEach((b,i)=>b.textContent=prompts[i])
-    if(id)message('Roku','What would you like to check about this alert?')
-    else{
+    if(!id){
       const hint=document.createElement('div')
       hint.id='rokuHint'
       hint.textContent='Ask about your devices, alerts or settings.'
@@ -82,5 +81,9 @@ const roku = (() => {
   el('Close').onclick=()=>open(false)
   el('Clear').onclick=()=>{reset();el('Input').focus()}
   el('Panel').onkeydown=e=>{if(e.key==='Escape')open(false)}
-  return {sync,alert(id){reset(id);open(true)}}
+  return {sync,alert(id){
+    reset(id)
+    open(true)
+    return ask('Why did this alert fire and what should I do next?')
+  }}
 })()
