@@ -15,6 +15,13 @@ with sync_playwright() as pw:
         else:
             data = dict(name=role, password=os.environ[role.upper()+"_PASSWORD"])
         p.evaluate("async data=>{await api('login',data);sessionStorage.setItem(tabKey,tabHeaders['X-Haven-Tab']);await refresh()}",data)
+        assert p.evaluate("state.theme==='dark'")
+        if role=="operator":
+            p.click("#theme")
+            p.wait_for_function("()=>!document.querySelector('#theme').disabled && document.documentElement.dataset.theme==='light'")
+            assert p.evaluate("async()=> (await api('state')).theme==='light'")
+        elif role=="viewer":
+            assert p.evaluate("async()=> (await fetch('/api/theme?value=light',{method:'POST',headers:tabHeaders})).status===403")
         p.click("#settings")
         if role=="viewer":
             expect(p.locator("#routerSettings")).to_be_hidden()

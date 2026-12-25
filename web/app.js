@@ -26,10 +26,15 @@ function theme(light){
   $('theme').title='Switch to '+(light?'dark':'light')+' theme'
   $('theme').setAttribute('aria-label',$('theme').title)
 }
-try{theme(localStorage.getItem('haven-theme')==='light')}catch{theme(false)}
-$('theme').onclick=()=>{
-  theme(root.dataset.theme!=='light')
-  try{localStorage.setItem('haven-theme',root.dataset.theme)}catch{}
+theme(false)
+$('theme').onclick=async()=>{
+  const light=root.dataset.theme!=='light'
+  if(state&&state.role!=='viewer'){
+    $('theme').disabled=true
+    try{await api('theme?value='+(light?'light':'dark'),{})}
+    finally{$('theme').disabled=false}
+  }
+  theme(light)
   if(state?.events&&$('plot').offsetWidth)plot(state)
 }
 for(const link of $('pages').children){
@@ -721,6 +726,7 @@ function render(s){
 
   if(state && state.name!==s.name){location.reload();return}
   if(!state){
+    theme(s.theme==='light')
     $('kind').replaceChildren(...Object.entries(s.kinds).map(([key,label])=>new Option(label+' · '+key,key)))
   }
   $('dockerIdentity').textContent=s.dockerId?'Docker Hub · '+s.dockerId:''

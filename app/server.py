@@ -125,6 +125,10 @@ app = FastAPI(lifespan=lifespan,openapi_url=None)
 app.state.accounts=store
 with store.db() as db:
     db.executescript(recovery.SCHEMA+workspaces.SCHEMA)
+    db.execute("create table if not exists account_theme(owner text primary key, theme text not null)")
+    db.execute("create table if not exists retired_builtin(name text primary key check(name='viewer'))")
+    if db.execute("select 1 from retired_builtin where name='viewer'").fetchone():
+        users.pop("viewer",None)
     db.execute("delete from settings_resets")
     db.execute("delete from activation")
 
@@ -324,6 +328,13 @@ def login(request: Request,data: Credentials, response: Response):
         db.execute("delete from recovery_limits where bucket=?",("login:"+name,))
     response.set_cookie(security.session_name(request),token,secure=True,httponly=True,samesite="strict",max_age=7200)
     return {"role":security.role(name)}
+
+
+@app.post("/api/theme")
+def set_theme(value:Literal["light","dark"],name=Depends(security.operator)):
+    with store.db() as db:
+        db.execute("insert or replace into account_theme values(?,?)",(name,value))
+    return {"theme":value}
 
 
 @app.post("/api/logout")
@@ -712,18 +723,20 @@ def state(q: str=Query("",max_length=100), level: str="", before: int=0, page: i
     space_id=space_id or ("discussion" if role=="admin" else "personal")
     with store.db() as db:
         custom=workspaces.listing(db,account)
+        theme=db.execute("select theme from account_theme where owner=?",(account,)).fetchone()
+        theme=theme[0] if theme else "dark"
         email=db.execute("select email from recovery where name=?",(account,)).fetchone()
         active=recovery.verified(db,account)
         alerts_enabled=recovery.alert_enabled(db,account)
         configured=bool(db.execute("select 1 from mail_delivery").fetchone())
     if space_id=="empty":
         return dict(name=account,role=security.role(account),spaceId="empty",spaces=custom,
-                    accountEmail=email[0] if email else None,emailVerified=active,channels=channels.state(account),securityEmail=alerts_enabled,mailReady=configured,kinds={})
+                    accountEmail=email[0] if email else None,emailVerified=active,channels=channels.state(account),securityEmail=alerts_enabled,theme=theme,mailReady=configured,kinds={})
     space=workspace(role)
     if security.role(account)=="user":
         return dict(name=account,role="user",spaceId=space_id,spaces=custom,personal=True,
                     accountEmail=email[0] if email else None,emailVerified=active,
-                    channels=channels.state(account),securityEmail=alerts_enabled,mailReady=configured,
+                    channels=channels.state(account),securityEmail=alerts_enabled,theme=theme,mailReady=configured,
                     kinds={},cases=[],devices=[],sensors=connected_sensors(space,role),router=wifi.router_info() if role!="viewer" else None,
                     nearby=wifi.nearby(),connected=None)
     devices=space.policy()
@@ -731,7 +744,7 @@ def state(q: str=Query("",max_length=100), level: str="", before: int=0, page: i
         identity=db.execute("select username from docker_identity").fetchone()
     choices=CASES | PERSONAL_CASES if space.private else LAB_CASES
     cases=[case for case,(device,_) in choices.items() if device in devices]
-    return dict(**space.snapshot(q,level,before,page,response_page,since,until,danger,action,oldest,response_query),role=security.role(account),name=account,spaceId=space_id,spaces=custom,personal=space.private,accountEmail=email[0] if email else None,emailVerified=active,channels=channels.state(account),securityEmail=alerts_enabled,mailReady=configured,cases=cases,demos=[] if space.private else list(DEMOS),dockerId=identity[0] if identity else None,kinds={k:v[0] for k,v in DEVICES.items()},capture=fleet.view(space),sensors=connected_sensors(space,role),router=wifi.router_info() if role!="viewer" else None,
+    return dict(**space.snapshot(q,level,before,page,response_page,since,until,danger,action,oldest,response_query),role=security.role(account),name=account,spaceId=space_id,spaces=custom,personal=space.private,accountEmail=email[0] if email else None,emailVerified=active,channels=channels.state(account),securityEmail=alerts_enabled,theme=theme,mailReady=configured,cases=cases,demos=[] if space.private else list(DEMOS),dockerId=identity[0] if identity else None,kinds={k:v[0] for k,v in DEVICES.items()},capture=fleet.view(space),sensors=connected_sensors(space,role),router=wifi.router_info() if role!="viewer" else None,
                 nearby=wifi.nearby() if role!="viewer" else [],
                 connected=app.state.client.is_connected() if not space.private else None)
 

@@ -129,3 +129,5 @@ Router setup regression covers admin and operator visibility, viewer exclusion a
 Router inventory tests distinguish trackers from dedicated policies. Chromium checks the setup guide for admin and operators. Never save live gateway policies during verification.
 
 Router setup tests check four guidance stages, the Gemini prompt with a mock, operator and admin buttons, and removal of setup footnotes. Check Windows discovery with an unavailable access point model as well as valid and truncated cached WPS metadata.
+
+The disposable browser test also checks theme isolation between an operator and admin, and denies persistent viewer theme changes.
