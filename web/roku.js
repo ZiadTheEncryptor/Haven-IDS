@@ -2,6 +2,29 @@
 const roku = (() => {
   const el = id => document.getElementById('roku'+id)
   let generation=0, alertId=null, previous='', scope='', enabled=false, busy=false
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  async function typeReply(box,text){
+    const body=box.lastElementChild,log=el('Log')
+    const words=text.match(/\s*\S+\s*/gu)||[]
+    const start=performance.now(),duration=Math.min(2200,words.length*46)
+    box.classList.remove('rokuThinking')
+    box.classList.add('rokuWriting')
+    let shown=0
+    while(box.isConnected){
+      const follow=log.scrollHeight-log.scrollTop-log.clientHeight<42
+      const done=reduced.matches||document.hidden||el('Panel').hidden||performance.now()-start>=duration
+      const count=done?words.length:Math.ceil(words.length*(performance.now()-start)/duration)
+      if(done||count>shown){
+        body.textContent=done?text:words.slice(0,count).join('')
+        shown=count
+        if(follow)log.scrollTop=log.scrollHeight
+      }
+      if(done)break
+      await new Promise(resolve=>setTimeout(resolve,30))
+    }
+    box.classList.remove('rokuWriting')
+    box.removeAttribute('aria-busy')
+  }
   function message(label,text,mine=false){
     const box=document.createElement('div'),tag=document.createElement('b'),body=document.createElement('div')
     box.className=mine?'rokuMine':'rokuReply'
@@ -63,14 +86,21 @@ const roku = (() => {
     el('Input').value=''
     el('Hint')?.remove()
     message('You',question,true)
-    const thinking=message('Roku','Thinking…')
+    const thinking=message('Roku','')
+    thinking.classList.add('rokuThinking')
+    el('Log').scrollTop=el('Log').scrollHeight
+    thinking.setAttribute('aria-busy','true')
+    thinking.lastElementChild.setAttribute('aria-label','Thinking')
+    const pause=new Promise(resolve=>setTimeout(resolve,reduced.matches?0:440))
     pending(true)
     try{
       const result=await api('roku',{question,alert:alertId,previous})
       if(generation!==current)return
-      thinking.remove()
+      await pause
+      if(generation!==current)return
+      thinking.lastElementChild.removeAttribute('aria-label')
       previous=result.source==='Dashboard'?question:''
-      message('Roku',result.answer)
+      await typeReply(thinking,result.answer)
     }catch(err){
       if(generation===current){thinking.remove();message('Roku',err.message)}
     }finally{if(generation===current)pending(false)}

@@ -25,12 +25,21 @@ with sync_playwright() as pw:
         p.click("#rokuLaunch")
         p.fill("#rokuInput","Risk score")
         p.click("#rokuSend")
+        expect(p.locator(".rokuThinking")).to_have_count(1)
+        expect(p.locator(".rokuWriting")).to_have_count(1)
         expect(p.locator("#rokuLog")).to_contain_text("High adds 30")
         expect(p.locator(".rokuReply b").last).to_have_text("Roku")
         for question,part in [("Hi roku","Hi!"),("how haven works","Suricata"),("عامل ايه","تمام")]:
             assert part in p.evaluate("question=>api('roku',{question})",question)["answer"]
         p.click("#rokuClear")
         expect(p.locator("#rokuLog")).not_to_contain_text("High adds 30")
+        p.emulate_media(reduced_motion="reduce")
+        p.fill("#rokuInput","عامل ايه")
+        p.click("#rokuSend")
+        expect(p.locator(".rokuReply")).to_contain_text("تمام")
+        assert p.locator(".rokuMine").evaluate("e=>getComputedStyle(e).animationName")=="none"
+        p.click("#rokuClear")
+        p.emulate_media(reduced_motion="no-preference")
         p.click("#rokuClose")
         if role=="operator":
             result=p.evaluate("()=>api('roku',{question:'Riskiest device?'})")
