@@ -119,6 +119,11 @@ class Pipeline(unittest.TestCase):
         with self.s.db() as db:
             db.execute("drop table restrictions")
         self.s=Store(self.s.path,self.engine,False)
+        with self.s.db() as db:
+            db.execute("update restrictions set scope=?",(first,))
+        self.s=Store(self.s.path,self.engine,False)
+        # Same observed flow under a different valid camera label.
+        self.assertIs(self.s.ingest("renamed",second,fixture("camera",first).model_dump()),False)
         b,_=self.send("camera",second,"new")
         self.s.act(b,"blocked","admin")
         self.s.act(b,"isolated","admin")
@@ -267,7 +272,16 @@ class Pipeline(unittest.TestCase):
     def test_evaluation(self):
         self.assertEqual(metrics([1,0,0,1],[1,0,1,0])["F1"],.5)
         self.assertEqual(metrics([],[])["FPR"],0)
+        import math
+        f=fixture("camera","DoS · camera")
+        self.assertEqual(Store.scope(f), Store.scope(fixture("camera","Multi-signal flood · camera").model_copy(update={"sizes":f.sizes})))
+        self.assertNotEqual(Store.scope(f), Store.scope(fixture("camera","Camera stream overload · camera")))
+        tree=self.engine.explain_tree(f)
+        prob=1/(1+math.exp(-tree["base"]-sum(tree["effects"].values())))
+        self.assertAlmostEqual(prob,self.engine.detect(f,self.engine.reference["camera"])["XGB"],places=5)
         results = self.engine.evaluate()
+        self.assertGreater(results["bench"]["rate"],0)
+        self.assertEqual(results["analysis"]["thresholds"]["85"]["FP"],2)
         print(results["lab"]["All"],results["CICIoT2023"]["XGB"]["All"])
         self.assertEqual(results["lab"]["All"]["hybrid"]["TP"],96)
         self.assertEqual(results["lab"]["All"]["hybrid"]["FP"],0)

@@ -95,7 +95,7 @@ def dashboard(q, space, sensors, previous="", viewer=False, live_only=False):
                 group by title order by count(*) desc,title limit 3""",(d,since))
             reasons=", ".join(f"{t} ×{n}" for t,n in titles)
             state=r["state"]
-            blocks=[x[0] for x in db.execute("select scope from restrictions where device=? and scope!='*' order by scope",(d,))]
+            blocks=[x[0] for x in db.execute("select e.label from restrictions r join events e on e.id=r.alert where r.device=? and scope!='*' order by scope",(d,))]
             if blocks:
                 state=("isolated" if state=="isolated" else "active")+(" · هجمات محظورة " if ar else " · filtered attacks ")+", ".join(blocks)
             lines.append(f"{d} · {scores[d]}/100 · {state}\nHigh {r['h']} / Medium {r['m']} / Low {r['l']}"+("\n"+reasons if reasons else ""))
@@ -150,7 +150,7 @@ def local(data,role,facts):
         for name,(device,values) in LAB_CASES.items():
             if name.lower() in q.lower() or (device in q.lower() and name.split(" · ")[0].lower() in q.lower()):
                 details=", ".join(f"{key}={value}" for key,value in values.items() if key!="sizes")
-                return reply(f"{name} · {device} · {details}\n"+("عينة محاكاة. راجع إشارات الكشف في Review. الحظر يخص التكرار المكتشف للسيناريو ده بس." if ar else "Synthetic sample. Open Review for detector evidence. Block covers detected repeats of this scenario only."))
+                return reply(f"{name} · {device} · {details}\n"+("عينة محاكاة. راجع إشارات الكشف في Review. الحظر بيتطبق على نفس الجهاز وبصمة الترافيك عند تكرار الكشف." if ar else "Synthetic sample. Open Review for detector evidence. Block matches detected repeats by device and traffic fingerprint."))
     if re.search(r"auto response|manual|scenario|simulation|سيناريو|محاكاة|يدوي|تلقائي",q,re.I):
         if role!="admin":
             return reply("المحاكاة متاحة للأدمن فقط." if ar else "Simulations are available to the admin only.")

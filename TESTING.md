@@ -1,5 +1,9 @@
 # Verification · 13 December 2026
 
+## Research checks
+
+Use the disposable reset suite for TreeSHAP rendering, threshold switching and independent filters. Unit coverage includes migrating a label-based restriction, matching a renamed flow, XGBoost log-odds reconstruction and positive throughput. Latency varies with hardware and cache.
+
 ## Executed checks
 
 Windows PowerShell, Docker Desktop Linux engine, Compose v5.8.1. The original Bookworm build failed because its configured repositories did not provide Suricata. Switching to the Python 3.12 Trixie base resolved it. A preliminary run before image export failed to find the image. The same run succeeded after the build completed. Local direct HTTP checks timed out in the restricted shell. The Windows host check with Docker access returned HTTP 200 for Haven and a healthy Grafana database.

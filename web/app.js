@@ -854,6 +854,7 @@ function render(s){
     s.responseCount+(s.responseCount===1?' alert':' alerts')+' · latest responses'
   $('actions').innerHTML=s.actions.map(a=>`<div class="row"><div><b>${a.device} · ${a.state==="active"?"restored":a.state}</b>
     <p>${time(a.ts)} · #${a.alert} · <span class="${a.severity}">${a.severity}</span> · ${a.title} · ${a.scenario.replaceAll('&','&amp;').replaceAll('<','&lt;')} · ${a.actor}</p>
+    ${labEvidence(a.analysis)}
     ${a.detectors?.length?'<p>Alert detected by '+a.detectors.join(' + ')+'</p>':''}
     ${a.drop_count?`<p><b>${a.drop_count} blocked sample${a.drop_count===1?'':'s'}</b> · ${time(a.last_drop)}<br>Latest detector evidence · ${a.last_reason}</p>`:''}</div><i></i>
     <span class="${a.current}">Now ${a.current==='active'?'unrestricted by this response':a.current}</span>
@@ -981,6 +982,7 @@ function reviewAlert(a){
   const r=a.result
   $('details').innerHTML=`<small>Alert #${a.id}</small><h2>${a.title} · ${a.device}</h2>
     <p>${a.severity} · MITRE ATT&CK ${a.technique} · Notification: ${a.notification}</p>
+    ${labEvidence(r)}
     <p>Suricata · ${r.rule||'No match'}<br>Random Forest ${pct(r.RF)} · XGBoost ${pct(r.XGB)} · ML ${r.ML?'positive':'negative'}
     <br>Deviation ${r.deviation} standard deviations · ${r.behavior?'unusual':'within range'}</p>
     <p>Block filters detected repeats of this attack on this device. Isolate stops all its lab traffic.</p><button id="explain">Explain alert</button> <button id="askRoku">Ask Roku</button><p id="answer"></p>
@@ -991,6 +993,30 @@ function reviewAlert(a){
   $('explain').onclick=async()=>{answer.textContent='Reading alert…';answer.textContent=(await api('explain/'+a.id,{})).text}
   bindResponse(a.id)
 }
+function labEvidence(r){
+  if(!r?.shap)return ''
+  const rows=Object.entries(r.shap.effects).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]))
+  const max=Math.max(.001,Math.abs(rows[0][1]))
+  const [,source,protocol,band,size,ports,failed,binding,denied]=r.fingerprint.split('|')
+  return `<details><summary>Attack fingerprint · TreeSHAP · ${r.detect_ms} ms</summary>
+  <p>Simulated source ${source} · ${protocol} · ${band*50}–${band*50+49} pkt/s · size ${size}<br>
+  Ports ${ports} · failed logins ${failed} · binding change ${binding} · denied ${denied}</p>
+  <h3>XGBoost · ${pct(r.XGB)}</h3>
+  <p>Starting log-odds ${r.shap.base.toFixed(3)}. Positive values raise the model score. Negative values lower it. These explain XGBoost only.</p>
+  ${rows.map(([name,value])=>`<div class="row"><b>${name}</b><i></i><progress value="${Math.abs(value)}" max="${max}"></progress> ${value>0?'+':''}${value.toFixed(3)}</div>`).join('')}
+  <p>Detection ${r.detect_ms} ms ${r.response_ms!=null?' · Through automatic decision '+r.response_ms+' ms':''}</p></details>`
+}
+function research(data){
+  const {analysis:a,bench:b}=data
+  const h=a.family
+  const plot=(title,points)=>`<div><b>${title}</b><svg role="img" aria-label="${title}" width="200" viewBox="0 0 110 110"><path d="M5 5V105H105" stroke="currentColor" fill="none"/><polyline fill="none" stroke="var(--mint)" stroke-width="2" points="${points.map(([x,y])=>[5+x*100,105-y*100].join(',')).join(' ')}"/></svg></div>`
+  return `<h3>Detection benchmark</h3><p>144 synthetic samples at startup · includes cold starts</p>
+  <p>Median ${b.p50.toFixed(2)} ms · P95 ${b.p95.toFixed(2)} ms · ${b.rate.toFixed(1)} samples/s<br>Process CPU ${b.cpu.toFixed(1)}% of one core · peak RSS ${b.peak.toFixed()} MiB</p>
+  <h3>CICIoT2023 · joint ML vote</h3><p>Held-out 25% · lower of two scores · chart axes run from 0 to 1</p>
+  <div class="row">${plot('ROC · AUC '+a.auc.toFixed(4)+' (FPR → recall)',a.roc)}${plot('PR · AP '+a.ap.toFixed(4)+' (recall → precision)',a.pr)}</div>
+  <label>Explore threshold (live policy stays at 85%) <select id="cut">${Object.keys(a.thresholds).map(t=>`<option value="${t}" ${t==='85'?'selected':''}>${t}%</option>`).join('')}</select></label><div id="matrix"></div><h3>Unseen family · ICMP flood</h3><p>Separate models trained without this family. Test subset from the same dataset at 85%.</p><p>Detected ${h.TP} of ${h.TP+h.FN} · False alarms ${h.FP} of ${h.FP+h.TN} · F1 ${pct(h.F1)}</p>`
+}
+
 $('evaluate').onclick=async()=>{
   const data=await api('evaluation')
   $('details').innerHTML='<h2>Detection evaluation</h2><p>Held-out observations · each scenario includes normal controls</p><select id="sample"></select><div id="scores"></div>'
@@ -1007,6 +1033,17 @@ $('evaluate').onclick=async()=>{
     const rows=options[$('sample').selectedIndex][1]
     $('scores').innerHTML='<table><tr><th>Method</th><th>Precision</th><th>Recall</th><th>F1</th><th>FPR</th><th>TP / FP / TN / FN</th></tr>'+
     Object.entries(rows).map(([name,m])=>`<tr><td>${name}</td><td>${pct(m.precision)}</td><td>${pct(m.recall)}</td><td>${pct(m.F1)}</td><td>${pct(m.FPR)}</td><td>${[m.TP,m.FP,m.TN,m.FN].join(' / ')}</td></tr>`).join('')+'</table>'
+  }
+  if(data.analysis){
+    $('details').insertAdjacentHTML('beforeend',research(data))
+    $('cut').onchange=()=>{
+      const m=data.analysis.thresholds[$('cut').value]
+      $('matrix').innerHTML=`<p>Precision ${pct(m.precision)} · Recall ${pct(m.recall)} · F1 ${pct(m.F1)} · FPR ${pct(m.FPR)}</p>
+      <table><tr><th>Actual ↓</th><th>Flagged</th><th>Allowed</th></tr>
+      <tr><th>Attack</th><td class="active">TP ${m.TP}</td><td class="High">FN ${m.FN}</td></tr>
+      <tr><th>Normal</th><td class="High">FP ${m.FP}</td><td class="active">TN ${m.TN}</td></tr></table>`
+    }
+    $('cut').onchange()
   }
   $('sample').onchange();$('modal').showModal()
 }

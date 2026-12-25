@@ -39,9 +39,11 @@ channels = Channels(ROOT)
 
 def email_alert(owner,path,aid,uid,ts):
     try:
+        started=time.perf_counter()
         result=recovery.notify_high(store,app.state.wifi.cipher,owner,aid,ts)
         if result=="off":
             return
+        result+=f" ({(time.perf_counter()-started)*1000:.0f} ms)"
         # A workspace or device can disappear while delivery is in progress.
         db=sqlite3.connect(Path(path).as_uri()+"?mode=rw",uri=True,timeout=10)
         try:
@@ -58,7 +60,9 @@ def telegram_alert(owner,path,aid,uid,level,title):
     try:
         if not channels.state(owner)["bot"]:
             return
+        started=time.perf_counter()
         status=channels.alert(owner,level,title)
+        status+=f" ({(time.perf_counter()-started)*1000:.0f} ms)"
         db=sqlite3.connect(Path(path).as_uri()+"?mode=rw",uri=True,timeout=10)
         try:
             with db:
@@ -895,7 +899,8 @@ def metrics(request: Request):
     if request.headers.get("authorization")!="Bearer "+os.environ["METRICS_KEY"]:
         raise HTTPException(403)
     s = store.snapshot()
-    return Response(f"home_risk {s['risk']}\nhome_events {s['total']}\nhome_alerts {s['count']}\n",
+    bench="".join(f"haven_bench_{k} {v}\n" for k,v in evaluation["bench"].items())
+    return Response(bench+f"home_risk {s['risk']}\nhome_events {s['total']}\nhome_alerts {s['count']}\n",
                     media_type="text/plain; version=0.0.4")
 
 

@@ -72,6 +72,116 @@
           "legendFormat": "risk"
         }
       ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Startup · Median detection (ms)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lab"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "expr": "haven_bench_p50",
+          "refId": "A",
+          "legendFormat": "p50"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Startup · P95 detection (ms)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lab"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 12,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "expr": "haven_bench_p95",
+          "refId": "A",
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Startup · Samples per second",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lab"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 12,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "expr": "haven_bench_rate",
+          "refId": "A",
+          "legendFormat": "rate"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Startup · CPU (% of core)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lab"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "expr": "haven_bench_cpu",
+          "refId": "A",
+          "legendFormat": "cpu"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Startup · Peak RSS (MiB)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "lab"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 18,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "expr": "haven_bench_peak",
+          "refId": "A",
+          "legendFormat": "peak"
+        }
+      ]
     }
   ]
 }

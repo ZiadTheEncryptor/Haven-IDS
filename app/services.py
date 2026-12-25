@@ -149,6 +149,9 @@ def report(state, evaluation):
     text(34,302,"Rule = known pattern     /     Rate = unusual traffic     /     ML = both models agreed",9,muted)
     section("Recent responses",actions,action,270,5)
     text(34,118,"See Response log > History for the reason behind each blocked sample.",10,muted)
+    if "bench" in evaluation:
+        b=evaluation["bench"]
+        text(34,104,f"Startup test    P95 {b['p95']:.2f} ms    {b['rate']:.1f} samples/s    CPU {b['cpu']:.1f}%    Peak {b['peak']:.1f} MiB",9,muted)
     box(34,59,527,40,pale)
     m=evaluation["lab"]["All"]["hybrid"]
     if "private" not in evaluation and "TP" in m:

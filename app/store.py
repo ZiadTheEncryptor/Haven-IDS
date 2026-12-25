@@ -52,8 +52,11 @@ class Store:
         self.path, self.engine, self.auto = path, engine, auto
         with self.db() as db:
             db.executescript(SCHEMA)
-            # Migrate only the last effective legacy decision. Never replay historical blocks.
             db.execute("begin immediate")
+            for aid,raw in db.execute("""select r.alert,e.flow from restrictions r join events e on e.id=r.alert
+                    where r.scope!='*' and r.scope not like 'v1|%'""").fetchall():
+                db.execute("update restrictions set scope=? where alert=?",(self.scope(Flow.model_validate_json(raw)),aid))
+            # Migrate only the last effective legacy decision. Never replay historical blocks.
             for device,state,aid in db.execute("""select d.device,d.state,x.alert from devices d
                     join actions x on x.id=(select max(id) from actions where device=d.device)
                     where d.state in ('blocked','isolated') and x.state=d.state
@@ -150,17 +153,17 @@ class Store:
             self.change(db, alert, row[0], actor, state)
 
     @staticmethod
-    def scope(label,result):
-        if label in LAB_CASES or label in PERSONAL_CASES:
-            return label
-        return "signal:"+(result.get("rule") or ("behavior" if result.get("behavior") else "ML"))
+    def scope(f):
+        # Device is the other column in the key. Ignore random packet jitter.
+        shape=f.sizes[0] if len(set(f.sizes))==1 else "variable"
+        return f"v1|{f.source}|{f.proto}|{int(f.rate//50)}|{shape}|{f.ports}|{f.failures}|{int(f.binding_changed)}|{int(f.denied)}"
 
     @classmethod
     def restrict(cls,db,alert,d,state):
         db.execute("delete from restrictions where device=? and alert=?",(d,alert))
         if state!="active":
-            label,raw=db.execute("select label,result from events where id=?",(alert,)).fetchone()
-            scope="*" if state=="isolated" else cls.scope(label,json.loads(raw))
+            raw,=db.execute("select flow from events where id=?",(alert,)).fetchone()
+            scope="*" if state=="isolated" else cls.scope(Flow.model_validate_json(raw))
             db.execute("insert or replace into restrictions values(?,?,?)",(d,scope,alert))
         scopes={r[0] for r in db.execute("select scope from restrictions where device=?",(d,))}
         aggregate="isolated" if "*" in scopes else "blocked" if scopes else "active"
@@ -191,12 +194,17 @@ class Store:
             history = json.loads(row["baseline"])
             previous = db.execute("select ts,result from events where device=? order by id desc limit 1",(d,)).fetchone()
             repeated = bool(previous and 0 <= now-previous[0] <= 30 and json.loads(previous[1]).get("pending"))
+            tick=time.perf_counter()
             result = self.engine.detect(f, history, repeated)
+            result["detect_ms"]=round((time.perf_counter()-tick)*1000,3)
+            if result["hybrid"]:
+                result["fingerprint"]=self.scope(f)
+                result["shap"]=self.engine.explain_tree(f)
             # False signals a policy drop to the receiver. None is normal for clean samples.
             restriction=None
             if row["state"]=="blocked" and result["hybrid"] and label not in ("Unlabelled","Suspicious"):
                 restriction=db.execute("select alert from restrictions where device=? and scope=?",
-                                       (d,self.scope(label,result))).fetchone()
+                                       (d,self.scope(f))).fetchone()
             if restriction:
                 signals = []
                 if result["rule"]:
@@ -230,6 +238,8 @@ class Store:
                 mode=self.response_mode(db)
                 if mode!="manual" and (label in LAB_CASES or label in PERSONAL_CASES):
                     self.change(db,aid,d,"automatic",mode)
+                    result["response_ms"]=round((time.perf_counter()-tick)*1000,3)
+                    db.execute("update events set result=? where id=?",(json.dumps(result),aid))
                 return aid, f'{result["severity"]} | {DEVICES[d][0]} | {title} | {result["technique"]}'
 
     def snapshot(self, query="", level="", before=0, page=None, response_page=1,
@@ -251,7 +261,7 @@ class Store:
                     if db.execute("select 1 from paused where device=?",(d,)).fetchone():
                         ip,status="Docker","paused"
                 baseline = json.loads(row["baseline"])
-                blocks=[r[0] for r in db.execute("select scope from restrictions where device=? and scope!='*'",(d,))]
+                blocks=[r[0] for r in db.execute("select e.label from restrictions r join events e on e.id=r.alert where r.device=? and scope!='*'",(d,))]
                 devices.append(dict(blocks=blocks,assessment=self.assess(db,d),device=d,name=name,ip=ip,findings=findings,status=status,
                                     seen=row["seen"],rate=round(sum(baseline)/len(baseline),1),
                                     risk=min(100,points)))
@@ -301,6 +311,7 @@ class Store:
                 history+order+" limit ? offset ?",params+(5 if page is not None else 20,(rp-1)*5))]
             for action_row in actions:
                 verdict = json.loads(action_row.pop("evidence"))
+                action_row["analysis"] = verdict
                 action_row["detectors"] = [name for name,key in
                     (("Signature","rule"),("Behavior","behavior"),("ML","ML")) if verdict.get(key)]
             events = [dict(r) for r in db.execute("""select e.*,a.title,a.technique,a.severity,a.notification,

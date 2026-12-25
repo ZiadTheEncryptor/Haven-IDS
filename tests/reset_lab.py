@@ -95,6 +95,7 @@ with sync_playwright() as pw:
         p.evaluate("()=>refresh()")
         p.evaluate("()=>location.hash='#traffic'")
         p.locator("#alerts [data-review]").first.click()
+        expect(p.locator("#details summary")).to_contain_text("TreeSHAP")
         p.click("#explain")
         expect(p.locator("#answer")).to_contain_text("Roku ·")
         p.click("#askRoku")
@@ -171,6 +172,11 @@ with sync_playwright() as pw:
         for a in rows:
             assert p.evaluate(run,a["scenario"])["blocked"]
             p.evaluate("a=>api('device/restore?device='+a.device+'&alert='+a.alert,{})",a)
+        p.evaluate("document.getElementById('evaluate').click()")
+        expect(p.locator("#matrix")).to_contain_text("TP 5352")
+        p.select_option("#cut","50")
+        expect(p.locator("#matrix")).not_to_contain_text("TP 5352")
+        p.keyboard.press("Escape")
         drills=demos[-3:]
         expect(p.locator('label[for="highPolicy"]')).to_have_text("Auto response")
         for case,mode in zip([demos[0],demos[1],drills[0]],["blocked","isolated","isolated"]):
