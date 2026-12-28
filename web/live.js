@@ -325,9 +325,39 @@ function renderStreams(sensors){
 }
 
 let routerMode='setup'
-sensorEl('openGemini').onclick=()=>{
-  window.open('https://gemini.google.com/app#haven-router='+routerMode,'_blank','noopener,noreferrer')
-  sensorEl('guideAnswer').textContent='The Haven Chrome helper fills the draft. If it is missing, use Ask Roku for instructions in Roku.'
+function hasDraftHelper(){
+  let found=false
+  const ready=()=>{found=true}
+  window.addEventListener('haven:draft-ready',ready)
+  window.dispatchEvent(new Event('haven:check-draft'))
+  window.removeEventListener('haven:draft-ready',ready)
+  return found
+}
+sensorEl('openGemini').onclick=async()=>{
+  const found=hasDraftHelper(), stage=routerMode
+  const out=sensorEl('guideAnswer'),manual=sensorEl('manualPrompt')
+  manual.hidden=true
+  sensorEl('draftInstall').hidden=found
+  let copying
+  if(!found){
+    manual.value=havenRouterPrompt(stage)
+    try{copying=navigator.clipboard?.writeText(manual.value)}catch{}
+  }
+  // Open in the original click so popup blockers do not swallow the tab.
+  window.open('https://gemini.google.com/app#haven-router='+stage,'_blank','noopener,noreferrer')
+  if(found){
+    out.textContent='Helper detected. Check the draft in Gemini and press Enter to send.'
+    return
+  }
+  try{
+    if(copying){
+      await copying
+      out.textContent='Question copied. Paste it in Gemini and press Enter, or install the helper below for automatic drafts.'
+      return
+    }
+  }catch{}
+  manual.hidden=false
+  out.textContent='Clipboard unavailable. Copy the question below into Gemini.'
 }
 sensorEl('routerGuide').onclick=()=>{
   sensorEl('emailSettings').close()

@@ -1,6 +1,7 @@
 *
 !app/
 !web/
+!Haven-Gemini/
 !tests/
 !data/
 !requirements.txt

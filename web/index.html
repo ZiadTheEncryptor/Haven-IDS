@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" type="image/svg+xml" sizes="any" href="/haven.svg">
 
-<link rel="stylesheet" href="/style.css"><script defer src="/live.js"></script><link rel="stylesheet" href="/roku.css"><script defer src="/roku.js"></script><script defer src="/app.js"></script></head>
+<link rel="stylesheet" href="/style.css"><script defer src="/router-prompt.js"></script><script defer src="/live.js"></script><link rel="stylesheet" href="/roku.css"><script defer src="/roku.js"></script><script defer src="/app.js"></script></head>
 
 <body>
 
@@ -115,6 +115,13 @@
 <section><button type="button" id="routerGuide">Ask Roku</button>
 <button type="button" id="openGemini">Open Gemini ↗</button></section>
 <p id="guideAnswer" role="status"></p>
+<textarea id="manualPrompt" hidden readonly aria-label="Router question" rows="4"></textarea>
+<details hidden id="draftInstall"><summary>Install Haven Router Draft for Chrome</summary>
+<p><a href="/Haven-Gemini.zip" download>Download the Chrome helper</a> and extract it to a permanent folder.</p>
+<ol><li>Open chrome://extensions in this profile and enable Developer mode.</li>
+<li>Choose Load unpacked and select the extracted folder containing manifest.json.</li>
+<li>Refresh Haven and choose Open Gemini. Review the question before pressing Enter.</li></ol>
+<p>Detection works on HTTPS at haven.local, localhost or 127.0.0.1. The helper leaves existing drafts intact.</p></details>
 <form id="routerSetup">
 <label>Home Assistant IPv4 address<input required id="routerHost" list="routerHosts" placeholder="192.168.1.20" autocomplete="off"></label>
 <datalist id="routerHosts"></datalist>

@@ -12,6 +12,8 @@ FROM base
 RUN python -m pip check && python -m pip uninstall -y pip && rm -rf /usr/local/lib/python3.12/ensurepip
 COPY app app
 COPY web web
+COPY Haven-Gemini/manifest.json Haven-Gemini/prompt.js Haven-Gemini/presence.js Haven-Gemini/draft.js /lab/helper/
+RUN cp helper/prompt.js web/router-prompt.js && cd helper && python -m zipfile -c ../web/Haven-Gemini.zip manifest.json prompt.js presence.js draft.js
 USER 10001:10001
 COPY data data
 CMD ["python","-m","app.server"]
