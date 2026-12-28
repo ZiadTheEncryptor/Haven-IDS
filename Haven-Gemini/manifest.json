@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Haven Router Draft",
+  "version": "1.0.0",
+  "description": "Prepare a fixed Home Assistant setup question for review. Never sends messages.",
+  "content_scripts": [{
+    "matches": ["https://gemini.google.com/app*"],
+    "js": ["draft.js"],
+    "run_at": "document_start"
+  }]
+}

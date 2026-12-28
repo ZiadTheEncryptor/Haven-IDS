@@ -79,7 +79,7 @@ const roku = (() => {
     el(show?'Input':'Launch').focus()
     el('Log').scrollTop=el('Log').scrollHeight
   }
-  async function ask(question){
+  async function ask(question,stage=null){
     question=question.trim()
     if(!question||busy)return
     const current=generation
@@ -94,7 +94,9 @@ const roku = (() => {
     const pause=new Promise(resolve=>setTimeout(resolve,reduced.matches?0:440))
     pending(true)
     try{
-      const result=await api('roku',{question,alert:alertId,previous})
+      const result=stage
+        ? {source:'Router',answer:(await api('router/guide?stage='+stage,{})).text.replace(/^Gemini · /,'')}
+        : await api('roku',{question,alert:alertId,previous})
       if(generation!==current)return
       await pause
       if(generation!==current)return
@@ -111,7 +113,11 @@ const roku = (() => {
   el('Close').onclick=()=>open(false)
   el('Clear').onclick=()=>{reset();el('Input').focus()}
   el('Panel').onkeydown=e=>{if(e.key==='Escape')open(false)}
-  return {sync,alert(id){
+  return {sync,router(stage){
+    reset()
+    open(true)
+    return ask('How do I connect my router to Haven through Home Assistant? Walk me through it step by step.',stage)
+  },alert(id){
     reset(id)
     open(true)
     return ask('Why did this alert fire and what should I do next?')

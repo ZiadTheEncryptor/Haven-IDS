@@ -325,27 +325,11 @@ function renderStreams(sensors){
 }
 
 let routerMode='setup'
-const stages={
-  setup:'No compatible hub is linked. Start with identifying the router integration and prerequisites.',
-  offline:'A linked hub is unavailable. Start with connectivity, HTTPS certificate and token checks.',
-  monitoring:'Monitoring works but control policies are missing. Explain how to verify support and distinguish telemetry from access controls.',
-  controls:'Policies are available. Explain how to verify client identity and restore the same policy without testing on live devices.'
+sensorEl('openGemini').onclick=()=>{
+  window.open('https://gemini.google.com/app#haven-router='+routerMode,'_blank','noopener,noreferrer')
+  sensorEl('guideAnswer').textContent='The Haven Chrome helper fills the draft. If it is missing, use Ask Roku for instructions in Roku.'
 }
-sensorEl('openGemini').onclick=async()=>{
-  const prompt='Explain in English, step by step, how to connect my own router to Haven through Home Assistant. '+stages[routerMode]+
-    ' Haven Settings → Router connection accepts a private Home Assistant IPv4 address and token over verified HTTPS on port 8123. Only dedicated switch.haven_block_DEVICE and switch.haven_isolate_DEVICE router policies work. ON restricts and OFF restores. Never request credentials or suggest disconnecting clients. Ask for model only if needed. Explain what to do if unsupported.'
-  const out=sensorEl('guideAnswer')
-  try{
-    await navigator.clipboard.writeText(prompt)
-    out.textContent='Prompt copied. Paste it in Gemini and press Send.'
-  }catch{out.textContent=prompt}
-  window.open('https://gemini.google.com/app','_blank','noopener,noreferrer')
-}
-sensorEl('routerGuide').onclick=async()=>{
-  const btn=sensorEl('routerGuide'),out=sensorEl('guideAnswer')
-  btn.disabled=true
-  out.textContent='Preparing setup instructions…'
-  try{out.textContent=(await api('router/guide?stage='+routerMode,{})).text}
-  catch(err){out.textContent=err.message}
-  finally{btn.disabled=false}
+sensorEl('routerGuide').onclick=()=>{
+  sensorEl('emailSettings').close()
+  roku.router(routerMode)
 }
