@@ -41,6 +41,9 @@ with sync_playwright() as pw:
         p.click("#rokuClear")
         p.emulate_media(reduced_motion="no-preference")
         p.click("#rokuClose")
+        if role!="admin":
+            assert p.evaluate("""async()=> (await fetch('/api/roku/review?aid=1',
+                {headers:tabHeaders})).status""")==403
         if role=="operator":
             result=p.evaluate("()=>api('roku',{question:'Riskiest device?'})")
             assert "No linked devices" in result["answer"]
@@ -130,10 +133,19 @@ with sync_playwright() as pw:
         expect(p.locator("#rokuLog .rokuReply")).to_contain_text("Use Isolate")
         expect(p.locator("#rokuLog")).to_contain_text("DoS")
         expect(p.locator("#rokuLog")).to_contain_text("Signature")
+        expect(p.locator("#rokuLog button").last).to_contain_text("Review alert")
+        summary=p.evaluate("()=>api('roku',{question:'What changed in the last hour?'})")
+        assert "packets/s" in summary["answer"] and summary["focus"]=="camera"
+        for q in ("Why?","أعزله؟","Should I isolate it?"):
+            summary=p.evaluate("x=>api('roku',x)",dict(question=q,previous=summary["focus"]))
+            assert summary["focus"]=="camera" and "DoS" in summary["answer"]
+        assert "Research" in p.evaluate("()=>api('roku',{question:'Explain TreeSHAP'})")["reference"]
         p.set_viewport_size({"width":375,"height":720})
         assert p.locator("#rokuPanel").bounding_box()["width"]<=375
         p.set_viewport_size({"width":1280,"height":720})
-        p.click("#rokuClose")
+        p.locator("#rokuLog button").last.click()
+        expect(p.locator("#details")).to_contain_text("DoS")
+        p.evaluate("()=>document.getElementById('modal').close()")
         p.click("#rokuLaunch")
         expect(p.locator("#rokuLog .rokuMine")).to_have_count(1)
         p.click("#rokuClose")

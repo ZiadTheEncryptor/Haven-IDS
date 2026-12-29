@@ -101,8 +101,29 @@ const roku = (() => {
       await pause
       if(generation!==current)return
       thinking.lastElementChild.removeAttribute('aria-label')
-      previous=result.source==='Dashboard'?question:''
+      previous=result.focus || ''
+      if(result.focus && !stage && !alertId && !result.focus.startsWith('guide:')){
+        const ideas=['Why?',result.focus.startsWith('sensor:')?'My devices':'Should I isolate it?','Last hour summary']
+        el('Ideas').querySelectorAll('button').forEach((b,i)=>b.textContent=ideas[i])
+      }
       await typeReply(thinking,result.answer)
+      if(current!==generation)return
+      if(result.reference){
+        const source=document.createElement('small')
+        source.textContent=result.reference
+        thinking.append(source)
+      }
+      if(result.review){
+        const button=document.createElement('button')
+        button.textContent='Review alert #'+result.review
+        button.onclick=async()=>{
+          try{
+            const alert=await api('roku/review?aid='+result.review)
+            if(generation===current){open(false);reviewAlert(alert)}
+          }catch(err){if(generation===current)toast(err.message)}
+        }
+        thinking.append(button)
+      }
     }catch(err){
       if(generation===current){thinking.remove();message('Roku',err.message)}
     }finally{if(generation===current)pending(false)}

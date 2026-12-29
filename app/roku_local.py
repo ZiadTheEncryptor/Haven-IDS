@@ -100,7 +100,7 @@ def dashboard(q, space, sensors, previous="", viewer=False, live_only=False):
                 state=("isolated" if state=="isolated" else "active")+(" · هجمات محظورة " if ar else " · filtered attacks ")+", ".join(blocks)
             lines.append(f"{d} · {scores[d]}/100 · {state}\nHigh {r['h']} / Medium {r['m']} / Low {r['l']}"+("\n"+reasons if reasons else ""))
     if not match(r"what (should|can)|recommend|how to|أتعامل|اتعامل|أعمل|اعمل|تصرف|نصيحة|next|action"):
-        return reply("\n".join(lines))
+        return dict(reply("\n".join(lines)),focus=focus[0]["device"] if len(focus)==1 else "overview")
     if not viewer and any(r["state"]!="active" for r in focus):
         lines.append("فيه تقييد على الجهاز أو على هجوم محدد. راجع History في Response log. استخدم Change response لتعديل القرار أو Restore بعد التأكد إن السبب انتهى." if ar else
                      "A selected device is already restricted. Check History in Response log. Change response lets you adjust the restriction or restore access after verification.")

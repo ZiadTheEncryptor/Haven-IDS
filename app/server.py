@@ -7,7 +7,7 @@ from weakref import WeakValueDictionary
 import httpx
 import asyncio
 from .channels import Channels
-from . import live, wifi, recovery, roku, roku_local
+from . import live, wifi, recovery, roku, roku_local, roku_insights
 import io
 import json
 import logging
@@ -825,6 +825,17 @@ def respond(aid:int, state:Literal["blocked","isolated"], role=Depends(lab_admin
     return {"state":state}
 
 
+@app.get("/api/roku/review")
+def roku_review(aid:int,role=Depends(lab_admin)):
+    with workspace(role).db() as db:
+        row=db.execute("""select a.*,e.result from alerts a join events e on a.id=e.id
+            where a.id=? and a.severity!='Manual' and not exists
+            (select 1 from actions where alert=a.id)""",(aid,)).fetchone()
+    if not row:
+        raise HTTPException(404,"Alert no longer pending. Check Response log.")
+    return {**dict(row),"result":json.loads(row["result"])}
+
+
 @app.post("/api/roku")
 def ask_roku(data:roku.Question,role=Depends(selected_space)):
     owner=role.partition(":")[0]
@@ -833,7 +844,7 @@ def ask_roku(data:roku.Question,role=Depends(selected_space)):
         if owner not in ("admin","viewer"):
             raise HTTPException(403,"Lab access required")
         with workspace(role).db() as db:
-            row=db.execute("""select a.title,a.severity,e.result from alerts a
+            row=db.execute("""select a.title,a.severity,e.result,a.device from alerts a
                               join events e on a.id=e.id where a.severity!='Manual' and a.id=?""",(data.alert,)).fetchone()
         if not row:
             raise HTTPException(404,"Alert unavailable. Start a new chat.")
@@ -841,7 +852,15 @@ def ask_roku(data:roku.Question,role=Depends(selected_space)):
     if facts and not re.search(r"alert|this|that|severity|risk|attack|detector|signal|evidence|block|isolat|restore|why|what should|تنبيه|اليرت|ده|دا|ليه|خطورة|هجوم|اعمل|أعمل|عزل|بلوك",data.question,re.I):
         facts=None
     space=None if role.endswith(":empty") else workspace(role)
-    if not facts or re.search(r"riskiest|highest risk|أخطر|اخطر",data.question,re.I):
+    if data.alert and roku_insights.FOLLOW.fullmatch(data.question):
+        facts=roku.evidence(row)
+    if re.search(r"riskiest|highest risk|أخطر|اخطر",data.question,re.I):
+        facts=None
+    insight=roku_insights.assist(data,space,lambda:connected_sensors(space,role),
+                                security.role(owner),facts,row["device"] if facts else None)
+    if insight:
+        return insight
+    if not facts:
         result=roku_local.dashboard(data.question,space,
             lambda:connected_sensors(space,role),data.previous,owner=="viewer",security.role(owner)=="user")
         if result:
@@ -851,7 +870,9 @@ def ask_roku(data:roku.Question,role=Depends(selected_space)):
         return result
     key=channels.key(owner,assistant=True) if owner!="viewer" else None
     general=not facts and not re.search(r"haven|هيفن|هافن|workspace|discussion lab|response log|risk score|auto response|سيناريو|الداشبورد",data.question,re.I)
-    return roku.respond(data,security.role(owner),facts,key,general=general)
+    # Retrieval supplies only reviewed public passages. Never pass chat focus or sensor rows.
+    passage=roku_insights.retrieve(data.question,False,security.role(owner),"",extended=True) if not general else None
+    return roku.respond(data,security.role(owner),facts,key,general=general,passage=passage)
 
 
 @app.post("/api/explain/{aid}")

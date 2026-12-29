@@ -88,7 +88,7 @@ GENERAL = ("Answer ordinary questions on any topic directly and accurately. Keep
            "Do not introduce yourself, advertise Haven or claim live data or actions. Never request secrets or give harmful instructions. ")
 
 
-def respond(data, role, facts, key, general=False):
+def respond(data, role, facts, key, general=False, passage=None):
     q = data.question
     lang=language(q)
     ar=lang=="Egyptian Arabic"
@@ -102,6 +102,8 @@ def respond(data, role, facts, key, general=False):
     if key:
         try:
             instruction=GENERAL if general else GUIDE
+            if passage and not general:
+                instruction+="\nUse these relevant Haven references for technical claims:\n"+passage["answer"]
             instruction+=" Reply only in "+lang+". Never start with a name, role or self-introduction."
             payload=q if general else json.dumps(dict(role=role,alert=facts,question=q),ensure_ascii=False)
             r = httpx.post("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
