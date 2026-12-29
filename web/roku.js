@@ -193,6 +193,16 @@ const roku = (() => {
       await typeReply(thinking,result.answer)
       if(current!==generation)return
       if(result.page)navigate(result)
+      if(result.retryable||result.retryMs){
+        const retry=document.createElement('button')
+        retry.textContent=/[ء-ي]/.test(question)?'جرّب تاني':'Try again'
+        retry.onclick=()=>{
+          if(current!==generation||busy)return
+          retry.remove()
+          ask(question)
+        }
+        thinking.append(retry)
+      }
       if(result.proposal)proposal(thinking,result.proposal,current)
       if(result.reference){
         const source=document.createElement('small')

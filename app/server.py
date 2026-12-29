@@ -883,6 +883,8 @@ def ask_roku(data:roku.Question,role=Depends(selected_space)):
     general=not facts and not re.search(r"haven|هيفن|هافن|workspace|discussion lab|response log|risk score|auto response|سيناريو|الداشبورد",data.question,re.I)
     # Retrieval supplies only reviewed public passages. Never pass chat focus or sensor rows.
     passage=roku_insights.retrieve(data.question,False,security.role(owner),"",extended=True) if not general else None
+    if passage and roku.language(data.question)=="Egyptian Arabic":
+        passage=roku_insights.retrieve(data.question,True,security.role(owner),"",extended=True)
     return roku.respond(data,security.role(owner),facts,key,general=general,passage=passage)
 
 

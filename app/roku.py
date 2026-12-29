@@ -1,5 +1,6 @@
 """Read-only Haven help. No chat history is persisted."""
 import json
+import time
 import re
 
 import httpx
@@ -94,6 +95,30 @@ GENERAL = ("Answer ordinary questions on any topic directly and accurately. Keep
            "Do not introduce yourself, advertise Haven or claim live data or actions. Never request secrets or give harmful instructions. ")
 
 
+def cloud_answer(key, instruction, payload, lang):
+    """Retry one temporary failure within the same chat turn."""
+    for attempt in range(2):
+        try:
+            response=httpx.post("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+                headers={"Authorization":"Bearer "+key},timeout=httpx.Timeout(14,connect=4),
+                json={"model":"gemini-3.1-flash-lite","max_tokens":600,
+                      "messages":[{"role":"system","content":instruction},
+                      {"role":"user","content":payload}]})
+            response.raise_for_status()
+            answer=response.json()["choices"][0]["message"]["content"].strip()
+            if answer and valid_language(answer,lang):
+                return answer[:2400]
+            instruction+=" Answer directly in "+lang+" only."
+        except httpx.HTTPStatusError as exc:
+            if attempt or exc.response.status_code not in (408,500,502,503,504) or "retry-after" in exc.response.headers:
+                raise
+        except httpx.TransportError:
+            if attempt:
+                raise
+        if not attempt:
+            time.sleep(0.7)
+
+
 def respond(data, role, facts, key, general=False, passage=None):
     q = data.question
     lang=language(q)
@@ -114,15 +139,9 @@ def respond(data, role, facts, key, general=False, passage=None):
                 instruction+="\nUse these relevant Haven references for technical claims:\n"+passage["answer"]
             instruction+=" Reply only in "+lang+". Never start with a name, role or self-introduction."
             payload=q if general else json.dumps(dict(role=role,alert=facts,question=q),ensure_ascii=False)
-            r = httpx.post("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-                headers={"Authorization":"Bearer "+key},timeout=25,
-                json={"model":"gemini-3.1-flash-lite","max_tokens":600,
-                      "messages":[{"role":"system","content":instruction},
-                      {"role":"user","content":payload}]})
-            r.raise_for_status()
-            answer = r.json()["choices"][0]["message"]["content"].strip()
-            if answer and valid_language(answer,lang):
-                return dict(source="Gemini",answer=answer[:2400])
+            answer=cloud_answer(key,instruction,payload,lang)
+            if answer:
+                return dict(source="Gemini",answer=answer)
         except httpx.HTTPStatusError as exc:
             code=exc.response.status_code
             if code==429:
@@ -132,11 +151,13 @@ def respond(data, role, facts, key, general=False, passage=None):
             else:
                 reason=f"Gemini · HTTP {code}"
         except httpx.HTTPError:
-            reason="في مشكلة اتصال بـ Gemini. المساعدة المحلية شغالة." if ar else "Gemini connection failed. Local help is available."
+            reason="مقدرتش أوصل لإجابة مؤكدة للسؤال ده دلوقتي. ممكن نجرّب تاني." if ar else "I couldn’t reach the service to check this answer. You can retry here."
         except (ValueError,KeyError,IndexError,TypeError,AttributeError):
             pass
     if general:
-        return dict(source="Local guide",answer=reason)
+        return dict(source="Local guide",answer=reason,retryable=bool(key))
+    if passage and not facts:
+        return passage
     topic = next((item for item in FAQ if re.search(item[0],q,re.I)),None)
     answer = topic[2 if ar else 1] if topic else (
         "اسألني عن الخطورة أو التنبيهات أو ربط الأجهزة أو إعدادات الحساب." if ar else
@@ -145,4 +166,6 @@ def respond(data, role, facts, key, general=False, passage=None):
         signals=" + ".join(label for label,k in (("Signature","signature"),("Behavior","behavior"),("ML","ml")) if facts[k])
         answer = (f"{facts['category']} · {facts['severity']} · {signals}\nRandom Forest {facts['RF']}% · XGBoost {facts['XGB']}%\n"
                   + (answer if topic else FAQ[6][2 if ar else 1]))
+    if not topic and not facts:
+        return dict(source="Local guide",answer=reason,retryable=bool(key))
     return dict(source="Local guide",answer=answer)

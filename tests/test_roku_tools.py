@@ -10,6 +10,21 @@ from app.store import Store
 
 
 class RokuTools(unittest.TestCase):
+    @patch("app.roku.time.sleep")
+    @patch("app.roku.httpx.post")
+    def test_transient_recovery(self,post,sleep):
+        q=Question(question="ليه السما زرقا؟")
+        good=httpx.Response(200,request=httpx.Request("POST","https://example.org"),
+            json={"choices":[{"message":{"content":"بسبب تشتت الضوء."}}]})
+        for error in [httpx.ConnectError("offline"),httpx.ReadTimeout("timeout"),
+                      httpx.Response(503,request=good.request)]:
+            post.side_effect=[error,good]
+            self.assertEqual(respond(q,"user",None,"fixture",general=True)["source"],"Gemini")
+        post.side_effect=[httpx.ConnectError("offline")]*2
+        self.assertTrue(respond(q,"user",None,"fixture",general=True)["retryable"])
+        post.side_effect=[httpx.Response(429,request=good.request)]
+        self.assertIn("حد استخدام",respond(q,"user",None,"fixture",general=True)["answer"])
+
     def test_general_errors(self):
         for code,part in [(429,"limit"),(403,"denied"),(503,"503")]:
             with patch("app.roku.httpx.post",return_value=httpx.Response(code,request=httpx.Request("POST","https://example.org"))):
