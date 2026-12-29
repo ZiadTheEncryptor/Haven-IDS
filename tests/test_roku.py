@@ -5,6 +5,15 @@ from app.roku import Question, evidence, respond
 
 
 class RokuTest(unittest.TestCase):
+    def test_offline_thanks(self):
+        from app.roku import small_talk
+        with patch("app.roku.httpx.post") as post:
+            for q in ("تمام شكرا يا روكو","تمام، شكراً يا روكو ❤️","يا روكو تسلم","شكرا جدا ليك"):
+                self.assertEqual(respond(Question(question=q),"admin",None,"fixture",general=True)["answer"],"العفو!")
+            self.assertEqual(small_talk("OK, thanks Roku!"),"You're welcome!")
+            self.assertIsNone(small_talk("تمام شكرا يا روكو، إيه أخطر جهاز؟"))
+            post.assert_not_called()
+
     def test_summary(self):
         row=dict(title="DoS",severity="High",device="private-name",flow="private-flow",
                  result=json.dumps(dict(rule="DoS",behavior=True,ML=True,RF=.93,XGB=.95)))

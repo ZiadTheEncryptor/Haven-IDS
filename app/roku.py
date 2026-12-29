@@ -55,9 +55,10 @@ def evidence(row):
 
 
 def small_talk(q):
-    text=re.sub(r"[!?؟.,،]+"," ",q.lower())
+    text=re.sub(r"[\u0640\u064b-\u065f\u0670\ufe0f]","",q.lower())
+    text=re.sub(r"[!?؟.,،؛❤️🙏👍😊]+"," ",text)
     text=" ".join(text.split())
-    text=re.sub(r"^(?:hey |hello |hi )?(?:roku|روكو) +| +(?:roku|روكو)$","",text)
+    text=re.sub(r"^(?:(?:hey|hello|hi|يا) )?(?:roku|روكو) +| +(?:يا )?(?:roku|روكو)$","",text)
     if re.fullmatch(r"(hi|hey|hello|good morning|good evening)",text):
         return "Hi!"
     if re.fullmatch(r"(?:hi |hey |hello )?how (?:are|r) (?:you|u)(?: doing)?",text):
@@ -66,8 +67,12 @@ def small_talk(q):
         return "وعليكم السلام!" if "عليكم" in text else "أهلاً!"
     if re.fullmatch(r"(?:اخبارك ايه|أخبارك إيه|ازيك|إزيك|عامل ايه|عامل إيه|كيف حالك)",text):
         return "تمام، شكرًا! إنت عامل إيه؟"
-    if re.fullmatch(r"(thanks|thank you|شكرا|شكرًا|تسلم)",text):
-        return "العفو!" if re.search("[ء-ي]",text) else "You're welcome!"
+    if re.fullmatch(r"(?:(?:تمام|ماشي|حلو|طيب|أوكي|اوكي) )?(?:شكرا+|تسلم|متشكر|مشكور)(?: (?:جدا|أوي|اوي|كتير|ليك|لك|يا معلم))*",text):
+        return "العفو!"
+    if re.fullmatch(r"(?:(?:ok|okay|great|perfect) )?(?:thanks|thank you)(?: so much| a lot)?",text):
+        return "You're welcome!"
+    if text in ("تمام","ماشي","حلو","ok","okay"):
+        return "تمام!" if re.search("[ء-ي]",text) else "Okay!"
 
 
 def language(q):
