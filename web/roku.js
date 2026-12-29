@@ -3,6 +3,77 @@ const roku = (() => {
   const el = id => document.getElementById('roku'+id)
   let generation=0, alertId=null, previous='', scope='', enabled=false, busy=false
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+  let lastHigh=0,warnings=new Set(),until=0
+  const discussion=()=>!el('Defense').hidden&&el('Discuss').checked
+  function observe(s,initial){
+    const high=s.role==='user'?null:s.priority
+    const warned=(s.sensors||[]).filter(item=>item.audit?.some(a=>/^(Credential on a plaintext|Unencrypted link|Configuration unreadable)/.test(a)))
+    const added=warned.find(item=>!warnings.has(item.id))
+    const fresh=high&&high.id>lastHigh
+    warnings=new Set(warned.map(i=>i.id))
+    lastHigh=Math.max(lastHigh,high?.id||0)
+    const notice=el('Notice')
+    if(!el('Panel').hidden||!el('Notify').checked||initial){notice.hidden=true;return}
+    if(!notice.hidden && (notice.dataset.high?String(high?.id)!==notice.dataset.high:!warnings.has(notice.dataset.sensor)))notice.hidden=true
+    if(Date.now()<until||(!fresh&&!added))return
+    until=Date.now()+60000
+    notice.dataset.high=fresh?String(high.id):''
+    notice.dataset.sensor=fresh?'':added.id
+    notice.textContent=fresh?'High alert · '+high.device+' — Investigate':'New connection warning · Review devices'
+    notice.hidden=false
+    notice.onclick=()=>{
+      reset(fresh?high.id:null)
+      open(true)
+      ask(fresh?'Investigate this device':'Investigate my devices')
+    }
+  }
+  function navigate(result){
+    const dest=result.page
+    if(dest==='pdf'){
+      const link=document.querySelector('a[href="/api/report.pdf"]')
+      if(link&&!link.hidden)link.click()
+      return
+    }
+    if(dest==='alerts'){
+      document.getElementById('q').value=''
+      const level=document.getElementById('level')
+      level.value=result.level
+      level.dispatchEvent(new Event('change'))
+    }
+    const hash=dest==='alerts'?'traffic':dest==='traffic'&&state.role==='user'?'streams':dest
+    if(['traffic','streams','responses','lab','home'].includes(hash)){
+      location.hash=hash
+      open(false)
+    }
+  }
+  function proposal(box,item,current){
+    const confirm=document.createElement('button'),cancel=document.createElement('button')
+    confirm.dataset.proposal='yes'
+    cancel.dataset.proposal='yes'
+    confirm.textContent='Confirm '+item.label+' · #'+item.id
+    cancel.textContent='Cancel'
+    cancel.onclick=()=>{confirm.remove();cancel.remove()}
+    confirm.onclick=async()=>{
+      if(generation!==current||state.role!=='admin')return
+      confirm.disabled=cancel.disabled=true
+      try{
+        if(item.action==='active'){
+          await api('device/restore?device='+encodeURIComponent(item.device)+'&alert='+item.id+'&expected='+item.revision,{})
+        }else{
+          const a=await api('roku/review?aid='+item.id)
+          if(generation!==current||a.device!==item.device)return
+          await api('response/'+item.id+'?state='+item.action+'&pending_only=true',{})
+        }
+        if(generation!==current)return
+        message('Roku',item.label+' · #'+item.id+' saved to Response log.')
+        alertId=null
+        el('Context').hidden=true
+        await refresh()
+      }catch(err){if(generation===current)message('Roku',err.message)}
+      finally{confirm.remove();cancel.remove()}
+    }
+    box.append(confirm,cancel)
+  }
   async function typeReply(box,text){
     const body=box.lastElementChild,log=el('Log')
     const words=text.match(/\s*\S+\s*/gu)||[]
@@ -50,12 +121,12 @@ const roku = (() => {
     el('Log').replaceChildren()
     el('Context').hidden=!id
     el('Context').textContent=id?'Alert #'+id+' · New chat clears this context':''
-    const prompts=id?['Explain this alert','Why this severity?','What should I check?']:['Riskiest device?','My devices','How does Haven work?']
+    const prompts=id?['Explain this alert','Why this severity?','Investigate this device']:discussion()?['Why hybrid detection?','Limitations?','Quiz me']:['Riskiest device?','My devices','How does Haven work?']
     el('Ideas').querySelectorAll('button').forEach((b,i)=>b.textContent=prompts[i])
     if(!id){
       const hint=document.createElement('div')
       hint.id='rokuHint'
-      hint.textContent='Ask about your devices, alerts or settings.'
+      hint.textContent='Ask about anything'
       el('Log').append(hint)
     }
   }
@@ -65,14 +136,23 @@ const roku = (() => {
   function sync(s){
     const key=JSON.stringify([s.name,s.spaceId])
     const on=!!s.channels?.available && s.role!=='viewer'
-    if(scope!==key||on!==enabled){
+    const initial=scope!==key||on!==enabled
+    if(initial){
+      lastHigh=until=0
+      el('Defense').hidden=s.role!=='admin'
+      el('Discuss').checked=false
+      el('Notify').checked=localStorage.getItem('rokuNotice:'+key)!=='off'
       scope=key
       enabled=on
       reset()
       note()
     }
+    observe(s,initial)
   }
+  el('Notify').onchange=()=>localStorage.setItem('rokuNotice:'+scope,el('Notify').checked?'on':'off')
+  el('Discuss').onchange=()=>reset()
   function open(show){
+    el('Notice').hidden=true
     el('Panel').hidden=!show
     el('Launch').hidden=show
     el('Launch').setAttribute('aria-expanded',String(show))
@@ -85,6 +165,7 @@ const roku = (() => {
     const current=generation
     el('Input').value=''
     el('Hint')?.remove()
+    el('Log').querySelectorAll('[data-proposal]').forEach(b=>b.remove())
     message('You',question,true)
     const thinking=message('Roku','')
     thinking.classList.add('rokuThinking')
@@ -94,9 +175,16 @@ const roku = (() => {
     const pause=new Promise(resolve=>setTimeout(resolve,reduced.matches?0:440))
     pending(true)
     try{
-      const result=stage
+      const request={question,alert:alertId,previous,discussion:discussion()}
+      let result=stage
         ? {source:'Router',answer:(await api('router/guide?stage='+stage,{})).text.replace(/^Gemini · /,'')}
-        : await api('roku',{question,alert:alertId,previous})
+        : await api('roku',request)
+      for(let attempt=0;result.retryMs&&attempt<2;attempt++){
+        if(generation!==current)return
+        await new Promise(resolve=>setTimeout(resolve,result.retryMs))
+        if(generation!==current)return
+        result=await api('roku',request)
+      }
       if(generation!==current)return
       await pause
       if(generation!==current)return
@@ -108,6 +196,8 @@ const roku = (() => {
       }
       await typeReply(thinking,result.answer)
       if(current!==generation)return
+      if(result.page)navigate(result)
+      if(result.proposal)proposal(thinking,result.proposal,current)
       if(result.reference){
         const source=document.createElement('small')
         source.textContent=result.reference
@@ -124,6 +214,7 @@ const roku = (() => {
         }
         thinking.append(button)
       }
+      el('Log').scrollTop=el('Log').scrollHeight
     }catch(err){
       if(generation===current){thinking.remove();message('Roku',err.message)}
     }finally{if(generation===current)pending(false)}

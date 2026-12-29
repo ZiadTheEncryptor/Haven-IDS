@@ -7,7 +7,7 @@ from weakref import WeakValueDictionary
 import httpx
 import asyncio
 from .channels import Channels
-from . import live, wifi, recovery, roku, roku_local, roku_insights
+from . import live, wifi, recovery, roku, roku_local, roku_insights, roku_tools
 import io
 import json
 import logging
@@ -790,10 +790,10 @@ async def run(case: str, role=Depends(lab_admin)):
 
 
 @app.post("/api/device/restore")
-def restore_device(device: DeviceKind, alert:int|None=None, role=Depends(lab_admin)):
+def restore_device(device: DeviceKind, alert:int|None=None, expected:int|None=None, role=Depends(lab_admin)):
     space=workspace(role)
     try:
-        space.restore_device(device,role.partition(":")[0],alert)
+        space.restore_device(device,role.partition(":")[0],alert,expected)
     except LookupError:
         raise HTTPException(404,"Device missing")
     except ValueError:
@@ -816,10 +816,12 @@ def response_history(aid:int, role=Depends(lab_reader)):
 
 
 @app.post("/api/response/{aid}")
-def respond(aid:int, state:Literal["blocked","isolated"], role=Depends(lab_admin)):
+def respond(aid:int, state:Literal["blocked","isolated"], pending_only:bool=False, role=Depends(lab_admin)):
     space=workspace(role)
     try:
-        space.act(aid,state,role.partition(":")[0])
+        space.act(aid,state,role.partition(":")[0],pending_only)
+    except ValueError:
+        raise HTTPException(409,"Decision changed. Review Response log.")
     except LookupError:
         raise HTTPException(404,"Alert missing")
     return {"state":state}
@@ -852,6 +854,10 @@ def ask_roku(data:roku.Question,role=Depends(selected_space)):
     if facts and not re.search(r"alert|this|that|severity|risk|attack|detector|signal|evidence|block|isolat|restore|why|what should|تنبيه|اليرت|ده|دا|ليه|خطورة|هجوم|اعمل|أعمل|عزل|بلوك",data.question,re.I):
         facts=None
     space=None if role.endswith(":empty") else workspace(role)
+    tool=roku_tools.route(data,space,lambda:connected_sensors(space,role),
+                          security.role(owner),row["device"] if data.alert else None)
+    if tool:
+        return tool
     if data.alert and roku_insights.FOLLOW.fullmatch(data.question):
         facts=roku.evidence(row)
     if re.search(r"riskiest|highest risk|أخطر|اخطر",data.question,re.I):
@@ -869,6 +875,11 @@ def ask_roku(data:roku.Question,role=Depends(selected_space)):
     if result:
         return result
     key=channels.key(owner,assistant=True) if owner!="viewer" else None
+    if not key and owner!="viewer" and channels.state(owner)["available"]:
+        remaining=channels.prefs(owner)["asked"]+10-time.time()
+        if 0<remaining<=10:
+            return dict(source="Queue",retryMs=int(remaining*1000)+150,
+                        answer="لسه فيه طلبات متقاربة. المساعدة المحلية شغالة." if roku.language(data.question)=="Egyptian Arabic" else "Several requests are competing for a turn. Local help is available.")
     general=not facts and not re.search(r"haven|هيفن|هافن|workspace|discussion lab|response log|risk score|auto response|سيناريو|الداشبورد",data.question,re.I)
     # Retrieval supplies only reviewed public passages. Never pass chat focus or sensor rows.
     passage=roku_insights.retrieve(data.question,False,security.role(owner),"",extended=True) if not general else None

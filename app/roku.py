@@ -12,6 +12,7 @@ class Question(BaseModel):
     question: str = Field(min_length=1, max_length=600)
     alert: int | None = Field(default=None, gt=0)
     previous: str = Field(default="", max_length=600)
+    discussion: bool = False
 
 
 FAQ = [
@@ -99,7 +100,9 @@ def respond(data, role, facts, key, general=False, passage=None):
         return dict(source="Local guide",answer=(
             "شيل البيانات الخاصة من السؤال وجرب تاني. السؤال ما اتبعتش لجوجل." if ar else
             "Remove private details and ask again. This question was not sent to Google."))
+    reason=("Gemini مش متصل. راجع إعدادات الخدمة مع الأدمن." if ar else "Gemini is unavailable. Check the service configuration with the admin.")
     if key:
+        reason=("رد Gemini موصلش بشكل صالح. جرّب صياغة تانية." if ar else "Gemini did not return a usable reply. Try rephrasing.")
         try:
             instruction=GENERAL if general else GUIDE
             if passage and not general:
@@ -115,11 +118,20 @@ def respond(data, role, facts, key, general=False, passage=None):
             answer = r.json()["choices"][0]["message"]["content"].strip()
             if answer and valid_language(answer,lang):
                 return dict(source="Gemini",answer=answer[:2400])
-        except (httpx.HTTPError,ValueError,KeyError,IndexError,TypeError,AttributeError):
+        except httpx.HTTPStatusError as exc:
+            code=exc.response.status_code
+            if code==429:
+                reason="وصلنا لحد استخدام Gemini. الأسئلة المحلية لسه شغالة." if ar else "Gemini usage limit reached. Local Haven help is available."
+            elif code in (401,403):
+                reason="Gemini رفض صلاحية الاتصال. راجع إعداد الخدمة مع الأدمن." if ar else "Gemini denied access. Ask the administrator to check the integration."
+            else:
+                reason=f"Gemini · HTTP {code}"
+        except httpx.HTTPError:
+            reason="في مشكلة اتصال بـ Gemini. المساعدة المحلية شغالة." if ar else "Gemini connection failed. Local help is available."
+        except (ValueError,KeyError,IndexError,TypeError,AttributeError):
             pass
     if general:
-        return dict(source="Local guide",answer=("مش قادر أجيب الإجابة دلوقتي. استنى 10 ثواني وجرّب تاني." if ar else
-                    "I couldn't get an answer right now. Wait 10 seconds and try again."))
+        return dict(source="Local guide",answer=reason)
     topic = next((item for item in FAQ if re.search(item[0],q,re.I)),None)
     answer = topic[2 if ar else 1] if topic else (
         "اسألني عن الخطورة أو التنبيهات أو ربط الأجهزة أو إعدادات الحساب." if ar else

@@ -23,6 +23,10 @@ with sync_playwright() as pw:
         elif role=="viewer":
             assert p.evaluate("async()=> (await fetch('/api/theme?value=light',{method:'POST',headers:tabHeaders})).status===403")
         p.click("#rokuLaunch")
+        expect(p.locator("#rokuHint")).to_have_text("Ask about anything")
+        assert p.locator("#rokuDefense").is_visible()==(role=="admin")
+        if role!="admin":
+            assert "proposal" not in p.evaluate("()=>api('roku',{question:'Block camera',discussion:true})")
         p.fill("#rokuInput","Risk score")
         p.click("#rokuSend")
         expect(p.locator(".rokuThinking")).to_have_count(1)
@@ -116,6 +120,7 @@ with sync_playwright() as pw:
         old = p.evaluate("async()=> (await api('state')).alerts.sort((a,b)=>b.id-a.id)[0].id")
         p.evaluate("()=>refresh()")
         p.evaluate("()=>location.hash='#traffic'")
+        expect(p.locator("#rokuNotice")).to_contain_text("High alert")
         p.locator("#alerts [data-review]").first.click()
         expect(p.locator("#details summary").filter(has_text="TreeSHAP")).to_contain_text("TreeSHAP")
         p.evaluate('''()=>{window.open=u=>window.opened=u
@@ -148,8 +153,42 @@ with sync_playwright() as pw:
         p.evaluate("()=>document.getElementById('modal').close()")
         p.click("#rokuLaunch")
         expect(p.locator("#rokuLog .rokuMine")).to_have_count(1)
-        p.click("#rokuClose")
+        p.emulate_media(reduced_motion="reduce")
+        queued=[]
+        def cooldown(route):
+            queued.append(1)
+            route.fulfill(json=({"retryMs":120,"answer":"queued"} if len(queued)==1 else {"answer":"Finished automatically"}))
+        p.route("**/api/roku",cooldown)
+        p.fill("#rokuInput","A general question")
+        p.click("#rokuSend")
+        expect(p.locator(".rokuReply").last).to_contain_text("Finished automatically")
+        assert len(queued)==2
+        p.unroute("**/api/roku",cooldown)
+        p.check("#rokuDiscuss")
+        def ask(text):
+            p.fill("#rokuInput",text)
+            p.click("#rokuSend")
+            expect(p.locator("#rokuSend")).to_be_enabled()
+        ask("Why hybrid detection?")
+        expect(p.locator(".rokuReply").last).to_contain_text("96/96")
+        p.uncheck("#rokuDiscuss")
+        ask("Investigate camera")
+        expect(p.locator(".rokuReply").last).to_contain_text("First alert")
+        ask("Isolate camera")
+        p.locator("#rokuLog button",has_text="Cancel").click()
+        assert p.evaluate("async()=> (await api('state')).alerts.length")>0
+        ask("Block camera")
+        p.locator("#rokuLog button",has_text="Confirm Block").click()
+        expect(p.locator("#rokuLog")).to_contain_text("saved to Response log")
+        ask("Restore last blocked attack")
+        p.locator("#rokuLog button",has_text="Confirm Restore").click()
+        expect(p.locator("#rokuLog")).to_contain_text("Restore · #")
+        expect(p.locator("#rokuLog button",has_text="Confirm Restore")).to_have_count(0)
+        assert p.evaluate("async()=> (await api('state')).devices.find(d=>d.device==='camera').status")=="active"
         p.evaluate("id=>api('response/'+id+'?state=blocked',{})",old)
+        ask("Show high alerts")
+        expect(p.locator("#level")).to_have_value("High")
+        p.select_option("#level","")
         assert p.evaluate("async()=> (await api('run?case='+encodeURIComponent('DoS · camera'),{})).blocked")
         p.evaluate("()=>refresh()")
         expect(p.locator('#devices [data-restore]')).to_have_count(0)

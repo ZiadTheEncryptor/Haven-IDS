@@ -139,3 +139,5 @@ The disposable reset suite runs DoS and Camera stream overload on one camera wit
 ### Roku context and recommendations
 
 Run tests/test_roku_insights.py with the unit suite. It exercises temporary SQLite data, expired alerts, handling, viewer restrictions, sensor scoping and mocked public reference retrieval. tests/reset_lab.py requires a fresh disposable Compose project. It exercises authenticated Arabic and English follow-ups, reference labels and the pending-alert dialog across roles. Never run reset tests against a live workspace.
+
+Roku tools tests cover stale lab decisions, ambiguous targets, English and Arabic commands, role boundaries and provider errors. Disposable Chromium also checks the new chat hint, a simulated cooldown retry, proactive notice, quiz mode, timeline, filters and confirmed Block and Restore. Live Gemini probes use synthetic general questions only.

@@ -120,7 +120,7 @@ class Store:
         with self.db() as db:
             return dict(db.execute("select device,state from devices"))
 
-    def restore_device(self, device, actor, alert=None):
+    def restore_device(self, device, actor, alert=None, expected=None):
         with self.db() as db:
             db.execute("begin immediate")
             row = db.execute("select state from devices where device=?", (device,)).fetchone()
@@ -130,16 +130,19 @@ class Store:
                 raise ValueError
             rows=db.execute("""select alert from restrictions where device=?
                 and (? is null or alert=?)""",(device,alert,alert)).fetchall()
-            if len(rows)!=1:
+            if len(rows)!=1 or (expected is not None and db.execute(
+                    "select max(id) from actions where alert=?",(alert,)).fetchone()[0]!=expected):
                 raise ValueError
             self.change(db,rows[0][0],device,actor,"active")
 
-    def act(self, alert, state, actor):
+    def act(self, alert, state, actor, pending_only=False):
         if state not in ("blocked", "isolated"):
             raise ValueError("Restore from Response log")
         with self.db() as db:
             db.execute("begin immediate")
             row = db.execute("select device from alerts where id=?", (alert,)).fetchone()
+            if pending_only and (not row or db.execute("select 1 from actions where alert=?",(alert,)).fetchone()):
+                raise ValueError("Decision changed")
             if not row:
                 # Attach the explicit decision to the event for History and Restore.
                 # Manual records never count as detections or contribute risk.
@@ -321,7 +324,10 @@ class Store:
                 if "flow" in row:
                     row["flow"] = json.loads(row["flow"])
             mode=self.response_mode(db)
-            return dict(devices=devices,alerts=alerts,events=events,auto=mode!="manual",responseMode=mode,
+            priority=db.execute("""select id,device from alerts a where severity='High'
+                and not exists(select 1 from actions where alert=a.id) order by a.id desc limit 1""").fetchone()
+            return dict(priority=dict(priority) if priority else None,
+                        devices=devices,alerts=alerts,events=events,auto=mode!="manual",responseMode=mode,
                         risk=round(sum(d["risk"] for d in devices)/max(1,len(devices))),
                         total=db.execute("select count(*) from events").fetchone()[0],
                         count=db.execute("select count(*) from alerts where severity!='Manual'").fetchone()[0],
