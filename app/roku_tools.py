@@ -41,7 +41,8 @@ def route(data,space,sensors,role,device):
         return dict(source="Dashboard",answer=arabic if ar else en,**extra)
     def match(pattern):
         return re.search(pattern,q,re.I)
-    if data.discussion and role=="admin":
+    academic=match(r"quiz me|quiz answer|اختبرني|[إا]جابة المثال|مناقش|للدكتور|دفاع|defen[cs]e|examiner|limitations?$|^قيود المشروع|^عيوب هيفن|why.*(hybrid|forest|xgboost|models|single detector)|ليه.*(هجين|هايبرد|موديل|فورست|xgboost)")
+    if role=="admin" and (data.discussion or academic):
         lesson=discussion(q,ar)
         if lesson:
             return lesson
@@ -130,7 +131,7 @@ def discussion(q,ar):
         (r"why.*(?:forest|xgboost|models)|ليه.*(?:موديل|فورست|xgboost)",
          "Random Forest aggregates trees. XGBoost builds trees sequentially to correct errors. Requiring both scores at 85% reduces single-model triggers but can miss attacks. A rule or behavioral signal can still raise an alert.",
          "Random Forest بيجمع قرارات أشجار، وXGBoost بيضيف أشجار بالتتابع لتصحيح الأخطاء. شرط 85٪ للموديلين بيقلل الاعتماد على موديل واحد وممكن يفوّت حالات، عشان كده التوقيع أو السلوك كفاية للتنبيه."),
-        (r"hybrid|single detector|الهجين|هايبرد",
+        (r"hybrid|single detector|هجين|هايبرد",
          "We combine signatures, deviations from a device baseline and a two-model vote. A High alert needs a signature plus behavior or ML. In 144 lab samples both signatures alone and hybrid caught 96/96 with 0/48 false alarms. This test does not prove superiority. Demonstrate a behavior-only case separately.",
          "بنجمع التوقيعات والسلوك وتصويت موديلين. العالي محتاج توقيع مع السلوك أو التصويت. في 144 عينة التوقيعات لوحدها والنظام الهجين اكتشفوا 96 من 96 من غير إنذار غلط على 48 عينة طبيعية. ده مش إثبات تفوق. اعرض حالة سلوكية منفصلة."),
         (r"false positive|إنذار غلط|انذار كاذب",

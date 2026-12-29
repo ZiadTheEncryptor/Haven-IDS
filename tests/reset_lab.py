@@ -24,7 +24,7 @@ with sync_playwright() as pw:
             assert p.evaluate("async()=> (await fetch('/api/theme?value=light',{method:'POST',headers:tabHeaders})).status===403")
         p.click("#rokuLaunch")
         expect(p.locator("#rokuHint")).to_have_text("Ask about anything")
-        assert p.locator("#rokuDefense").is_visible()==(role=="admin")
+        assert p.locator("#rokuPanel input[type=checkbox]").count()==0
         if role!="admin":
             assert "proposal" not in p.evaluate("()=>api('roku',{question:'Block camera',discussion:true})")
         p.fill("#rokuInput","Risk score")
@@ -55,6 +55,9 @@ with sync_playwright() as pw:
                 headers:{...tabHeaders,'Content-Type':'application/json'},
                 body:JSON.stringify({question:'Help',alert:1})})).status""")==403
         p.click("#settings")
+        expect(p.locator("#rokuNotify")).to_be_checked()
+        p.uncheck("#rokuNotify")
+        p.check("#rokuNotify")
         if role=="viewer":
             expect(p.locator("#routerSettings")).to_be_hidden()
         else:
@@ -164,14 +167,16 @@ with sync_playwright() as pw:
         expect(p.locator(".rokuReply").last).to_contain_text("Finished automatically")
         assert len(queued)==2
         p.unroute("**/api/roku",cooldown)
-        p.check("#rokuDiscuss")
+        p.click("#rokuClear")
         def ask(text):
             p.fill("#rokuInput",text)
             p.click("#rokuSend")
             expect(p.locator("#rokuSend")).to_be_enabled()
         ask("Why hybrid detection?")
         expect(p.locator(".rokuReply").last).to_contain_text("96/96")
-        p.uncheck("#rokuDiscuss")
+        ask("اختبرني")
+        expect(p.locator(".rokuReply").last).to_contain_text("92")
+        p.click("#rokuClear")
         ask("Investigate camera")
         expect(p.locator(".rokuReply").last).to_contain_text("First alert")
         ask("Isolate camera")

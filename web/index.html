@@ -108,6 +108,7 @@
 <dialog id="emailSettings" aria-labelledby="settingsTitle">
 <div class="row"><h2 id="settingsTitle">Settings</h2><i></i><button id="closeSettings">Close ×</button></div>
 <p id="settingsStatus" role="status"></p>
+<label class="reveal"><input type="checkbox" id="rokuNotify" checked> Roku smart notices in this workspace</label>
 <details id="routerSettings" hidden>
 <summary>Router connection</summary>
 <p id="routerInfo"></p>
@@ -344,8 +345,6 @@
 <g fill="none" stroke="#a4ffe2" stroke-width="3.2" stroke-linecap="round"><path d="M12 24q4-7 8 0m8 0q4-7 8 0"/></g>
 <g class="rokuSmile"><path d="M15 29Q24 32 33 29Q31 39 24 39T15 29" fill="#061c22"/><path d="M18 36Q24 32 30 36Q24 43 18 36Z" fill="#ff9b9f"/><path d="M15 29Q24 32 33 29" fill="none" stroke="#defef4" stroke-width="2" stroke-linecap="round"/></g>
 </svg><div><b>Roku</b></div><button id="rokuClear">New chat</button><button id="rokuClose" aria-label="Close Roku">×</button></div>
-<div id="rokuOptions"><label><input type="checkbox" id="rokuNotify" checked> Smart notices</label>
-<label id="rokuDefense" hidden><input type="checkbox" id="rokuDiscuss"> Discussion mode</label></div>
 <div id="rokuContext" hidden></div>
 <div id="rokuLog" role="log" aria-live="polite"></div>
 <div id="rokuIdeas"><button>How does Haven work?</button><button>Risk scores</button><button>Connect devices</button></div>

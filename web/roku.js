@@ -4,7 +4,6 @@ const roku = (() => {
   let generation=0, alertId=null, previous='', scope='', enabled=false, busy=false
   const reduced=matchMedia('(prefers-reduced-motion: reduce)')
   let lastHigh=0,warnings=new Set(),until=0
-  const discussion=()=>!el('Defense').hidden&&el('Discuss').checked
   function observe(s,initial){
     const high=s.role==='user'?null:s.priority
     const warned=(s.sensors||[]).filter(item=>item.audit?.some(a=>/^(Credential on a plaintext|Unencrypted link|Configuration unreadable)/.test(a)))
@@ -121,7 +120,7 @@ const roku = (() => {
     el('Log').replaceChildren()
     el('Context').hidden=!id
     el('Context').textContent=id?'Alert #'+id+' · New chat clears this context':''
-    const prompts=id?['Explain this alert','Why this severity?','Investigate this device']:discussion()?['Why hybrid detection?','Limitations?','Quiz me']:['Riskiest device?','My devices','How does Haven work?']
+    const prompts=id?['Explain this alert','Why this severity?','Investigate this device']:['Riskiest device?','My devices','How does Haven work?']
     el('Ideas').querySelectorAll('button').forEach((b,i)=>b.textContent=prompts[i])
     if(!id){
       const hint=document.createElement('div')
@@ -139,8 +138,6 @@ const roku = (() => {
     const initial=scope!==key||on!==enabled
     if(initial){
       lastHigh=until=0
-      el('Defense').hidden=s.role!=='admin'
-      el('Discuss').checked=false
       el('Notify').checked=localStorage.getItem('rokuNotice:'+key)!=='off'
       scope=key
       enabled=on
@@ -150,7 +147,6 @@ const roku = (() => {
     observe(s,initial)
   }
   el('Notify').onchange=()=>localStorage.setItem('rokuNotice:'+scope,el('Notify').checked?'on':'off')
-  el('Discuss').onchange=()=>reset()
   function open(show){
     el('Notice').hidden=true
     el('Panel').hidden=!show
@@ -175,7 +171,7 @@ const roku = (() => {
     const pause=new Promise(resolve=>setTimeout(resolve,reduced.matches?0:440))
     pending(true)
     try{
-      const request={question,alert:alertId,previous,discussion:discussion()}
+      const request={question,alert:alertId,previous}
       let result=stage
         ? {source:'Router',answer:(await api('router/guide?stage='+stage,{})).text.replace(/^Gemini · /,'')}
         : await api('roku',request)
