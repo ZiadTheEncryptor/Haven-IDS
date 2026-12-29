@@ -985,12 +985,34 @@ function reviewAlert(a){
     ${labEvidence(r)}
     <p>Suricata · ${r.rule||'No match'}<br>Random Forest ${pct(r.RF)} · XGBoost ${pct(r.XGB)} · ML ${r.ML?'positive':'negative'}
     <br>Deviation ${r.deviation} standard deviations · ${r.behavior?'unusual':'within range'}</p>
-    <p>Block filters detected repeats of this attack on this device. Isolate stops all its lab traffic.</p><button id="explain">Explain alert</button> <button id="askRoku">Ask Roku</button><p id="answer"></p>
+    <p>Block filters detected repeats of this attack on this device. Isolate stops all its lab traffic.</p><button id="explain">Explain alert in Gemini ↗</button> <button id="askRoku">Ask Roku</button>
+    <p><small>Opens Gemini with the alert type, severity and detector scores. Review before sending.</small></p>
+    <div id="draftNotice" role="status"></div><textarea hidden readonly id="draftText" aria-label="Alert question"></textarea>
+    <details hidden id="alertInstall"><summary>Install or update the Chrome helper</summary>
+    <a href="/Haven-Gemini.zip" download>Download Haven Router Draft</a> · Extract, then use Load unpacked in chrome://extensions with Developer mode enabled. Reload an existing installation after updating its files. Refresh Haven.</details>
     ${state.role!=='viewer'?'<section><button data-action="blocked">Block</button><button data-action="isolated">Isolate</button></section>':''}`
   $('modal').showModal()
   $('askRoku').onclick=()=>{$('modal').close();roku.alert(a.id)}
-  const answer=$('answer')
-  $('explain').onclick=async()=>{answer.textContent='Reading alert…';answer.textContent=(await api('explain/'+a.id,{})).text}
+  $('explain').onclick=async()=>{
+    const code=encodeAlert(a),question=alertQuestion(code)
+    const notice=$('draftNotice'),field=$('draftText'),helper=hasDraftHelper('alert')
+    if(!question){notice.textContent='Incomplete evidence. Try Ask Roku.';return}
+    $('alertInstall').hidden=helper
+    field.hidden=true
+    let copy
+    try{copy=navigator.clipboard?.writeText(question)}catch{}
+    window.open('https://gemini.google.com/app'+(helper?'#haven-alert='+code:''),'_blank','noopener,noreferrer')
+    try{
+      if(copy){
+        await copy
+        notice.textContent=helper?'Review the Gemini draft. A copy is on your clipboard.':'Question copied. Paste in Gemini and review before sending.'
+        return
+      }
+    }catch{}
+    notice.textContent='Clipboard unavailable. Copy the question if the Gemini draft is empty.'
+    field.value=question
+    field.hidden=false
+  }
   bindResponse(a.id)
 }
 function labEvidence(r){

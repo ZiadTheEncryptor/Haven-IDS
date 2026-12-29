@@ -43,7 +43,7 @@ with sync_playwright() as pw:
     pause(2)
     p.locator("#alerts button").first.click()
     pause()
-    p.click("#explain")
+    p.wait_for_selector("#explain")
     pause(4)
     p.click('[data-action="isolated"]')
     if p.locator("#menuToggle").is_visible():

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Haven Router Draft",
-  "version": "1.1.0",
-  "description": "Prepare a fixed Home Assistant setup question for review. Never sends messages.",
+  "version": "1.2.0",
+  "description": "Prepare router setup and alert questions for review. Never sends messages.",
   "content_scripts": [
     {
       "matches": [

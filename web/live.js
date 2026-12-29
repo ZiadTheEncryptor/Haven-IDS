@@ -325,12 +325,12 @@ function renderStreams(sensors){
 }
 
 let routerMode='setup'
-function hasDraftHelper(){
+function hasDraftHelper(kind='draft'){
   let found=false
   const ready=()=>{found=true}
-  window.addEventListener('haven:draft-ready',ready)
-  window.dispatchEvent(new Event('haven:check-draft'))
-  window.removeEventListener('haven:draft-ready',ready)
+  window.addEventListener('haven:'+kind+'-ready',ready)
+  window.dispatchEvent(new Event('haven:check-'+kind))
+  window.removeEventListener('haven:'+kind+'-ready',ready)
   return found
 }
 sensorEl('openGemini').onclick=async()=>{

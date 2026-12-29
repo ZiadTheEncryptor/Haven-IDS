@@ -65,7 +65,7 @@ with sync_playwright() as pw:
     hold(5)
     capture("traffic")
     p.click("#scenarioReview")
-    p.click("#explain")
+    expect(p.locator("#explain")).to_be_visible()
     caption("Compare the packet rate with the baseline and review the detection evidence.")
     hold(5)
     capture("alert-preview")
